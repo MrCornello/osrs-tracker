@@ -221,19 +221,29 @@ function snap(){if(!S.bank.length&&!S.cash)return;const d=new Date().toLocaleDat
 function bankAdd(id,q,replace){const b=S.bank.find(x=>x.id===id);if(b)b.qty=replace?q:b.qty+q;else S.bank.push({id,qty:q})}
 const num=p=>{const m=String(p).trim().toLowerCase().replace(/[\s,_]/g,'').match(/^(\d+(?:\.\d+)?)([kmb]?)$/);return m?Math.round(+m[1]*({k:1e3,m:1e6,b:1e9}[m[2]]||1)):null};
 function parseBank(t){
- const out=[],bad=[];t=t.trim();
+ const out=[],bad=[];let cash=null;t=t.trim();const coin=(id,q)=>{const v=id===995?q:id===13204?q*1000:null;if(v!=null){cash=(cash||0)+v;return true}return false};
  try{const o=JSON.parse(t);const a=Array.isArray(o)?o:(o.items||Object.values(o).find(Array.isArray)||[]);
-  for(const x of a){let id=+(x.id??x.itemId??x.item_id),q=+(x.quantity??x.qty??x.amount??x.count);if(!map[id]&&x.name)id=idOf(x.name);if(map[id]&&q>0)out.push([id,q]);else bad.push(x.name||String(x.id))}
-  return{out,bad}}catch(e){}
- for(const line of t.split(/\r?\n/)){const s=line.trim();if(!s)continue;
+  for(const x of a){let id=+(x.id??x.itemId??x.item_id),q=+(x.quantity??x.qty??x.amount??x.count);if(coin(id,q))continue;if(!map[id]&&x.name)id=idOf(x.name);if(map[id]&&q>0)out.push([id,q]);else bad.push(x.name||String(x.id))}
+  return{out,bad,cash}}catch(e){}
+ for(const line of t.split(/\r?\n/)){const s=line.trim();if(!s||/^item id\b/i.test(s))continue;
   let parts=s.split(/\t|;|\|/).map(x=>x.trim()).filter(Boolean),id=null,q=null;
   if(parts.length<2){let m=s.match(/^([\d.,]+[kmb]?)\s*x?\s+(.+)$/i);if(m)parts=[m[2],m[1]];else if(m=s.match(/^(.+?)\s*(?:x|:|,)?\s+([\d.,]+[kmb]?)$/i))parts=[m[1],m[2]];else if(m=s.match(/^(.+?),([\d.]+[kmb]?)$/i))parts=[m[1],m[2]]}
   for(const p of parts)if(id==null&&num(p)==null&&idOf(p))id=idOf(p);
   const ns=parts.map(num).filter(n=>n!=null);
+  if(/^coins$/i.test(parts.find(x=>num(x)==null)||'')||ns[0]===995||ns[0]===13204){const cid=ns[0]===13204||/platinum/i.test(s)?13204:995;if(coin(cid,ns[ns.length-1]||0))continue}
   if(id==null&&ns.length>=2&&map[ns[0]]){id=ns[0];ns.shift()}
   q=ns.length?ns[ns.length-1]:(id!=null?1:null);
   if(id!=null&&q>0)out.push([id,q]);else bad.push(s)}
- return{out,bad};
+ return{out,bad,cash,bm:/^item id\titem name\titem quantity/i.test(t)};
+}
+function importBank(t,replace){
+ const {out,bad,cash,bm}=parseBank(t||'');
+ if(!out.length&&cash==null){toast('Nothing recognised'+(bad.length?': '+bad.slice(0,3).join(', '):''));return}
+ S.bankPrev={bank:JSON.parse(JSON.stringify(S.bank)),cash:S.cash};
+ if(replace||bm){S.bank=[];if(cash!=null)S.cash=cash}else if(cash!=null)S.cash=(+S.cash||0)+cash;
+ for(const [i2,q] of out)bankAdd(i2,q);
+ S.bankSynced=Date.now();save();snap();render();
+ toast(`Imported ${out.length} items${cash!=null?' + '+short(cash)+' coins':''}`+(bad.length?` · skipped ${bad.length} (untradeable or unknown)`:''));
 }
 function vBank(){
  const total=bankVal(),items=S.bank.map(b=>({...b,p:priceOf(b.id)})).map(b=>({...b,v:(b.p||0)*b.qty})).sort((a,b)=>b.v-a.v);
@@ -246,6 +256,9 @@ function vBank(){
  <div class="card">${searchBox('bkS','Add item…')}<div class="row" style="margin-top:8px"><input id="bkQ" type="text" inputmode="decimal" placeholder="Amount (e.g. 250, 1.5k, 2m)" style="flex:1"><button class="btn" id="bkAdd">Add</button></div></div>
  <div class="card row"><span class="item" style="grid-template-columns:36px minmax(0,1fr);flex:1;cursor:default"><img onerror="this.style.visibility='hidden'" src="${icon(idOf('Coins')||995)}" alt=""><span class="name">Coins</span></span><input id="cash" type="text" inputmode="decimal" value="${+S.cash||0}" style="width:140px" aria-label="Coins"></div>
  ${items.map(b=>`<div class="card item" data-open="${b.id}"><img onerror="this.style.visibility='hidden'" src="${icon(b.id)}" alt=""><div><div class="name">${esc(map[b.id]?.name)}</div><div class="sub">${short(b.p)} each · ${total?(b.v/total*100).toFixed(1):0}% of bank</div></div><div class="r"><div class="big">${short(b.v)}</div><div class="row" style="justify-content:flex-end;gap:4px;flex-wrap:nowrap"><input data-bkq="${b.id}" type="text" inputmode="decimal" value="${b.qty}" style="width:96px;padding:6px" aria-label="Amount"><button class="x" data-bkdel="${b.id}" aria-label="Remove">×</button></div></div></div>`).join('')}
+ <div class="card"><b>Sync from RuneLite</b><p class="sub">Install <b>Bank Memory</b> from the RuneLite Plugin Hub and open your bank in-game. In its side panel, right-click your bank → <b>Copy item data to clipboard</b>. On a Mac, the copy reaches your iPhone by itself (Universal Clipboard, same Apple ID). Then tap:</p>
+ <div class="row"><button class="btn" id="bkPaste">Paste &amp; replace bank</button>${S.bankPrev?'<button class="btn alt" id="bkUndo">Undo last import</button>':''}</div>
+ ${S.bankSynced?`<p class="sub">Last import ${new Date(S.bankSynced).toLocaleString([], {dateStyle:'short',timeStyle:'short'})}</p>`:''}</div>
  <details class="card"><summary><b>Import from text</b></summary>
  <p class="sub">Paste a list, one item per line, e.g. <code>Old school bond, 2</code> · <code>250 x Shark</code> · <code>Rune platebody 3</code>. Tab-separated exports (e.g. from a RuneLite bank plugin) and JSON with id + quantity also work.</p>
  <textarea id="bkTxt" rows="5"></textarea>
@@ -601,7 +614,9 @@ document.addEventListener('click',async e=>{
  const id=t.id;
  if(id==='padd'){const pid=+$('#ps').dataset.id||idOf($('#ps').value),q=+$('#pq').value,p=+$('#pp').value;if(!pid||!q||!p){toast('Pick an item, quantity and price');return}S.port.push({id:pid,qty:q,price:p,t:Date.now()});save();render();return}
  if(id==='bkAdd'){const bid=+$('#bkS').dataset.id||idOf($('#bkS').value),q=num($('#bkQ').value||'1');if(!bid||!q){toast('Pick an item and amount');return}bankAdd(bid,q);save();snap();render();return}
- if(id==='bkGo'){const {out,bad}=parseBank($('#bkTxt').value);if(!out.length){toast('Nothing recognised'+(bad.length?': '+bad.slice(0,3).join(', '):''));return}if($('#bkRep').checked)S.bank=[];for(const [i2,q] of out)bankAdd(i2,q);save();snap();render();toast(`Imported ${out.length} lines`+(bad.length?` · not recognised: ${bad.slice(0,5).join(', ')}${bad.length>5?'…':''}`:''));return}
+ if(id==='bkPaste'){let t='';try{t=await navigator.clipboard.readText()}catch(err){toast('Could not read the clipboard. Paste it into "Import from text" instead.');return}importBank(t,true);return}
+ if(id==='bkUndo'){if(S.bankPrev){S.bank=S.bankPrev.bank;S.cash=S.bankPrev.cash;S.bankPrev=null;save();snap();render();toast('Import undone')}return}
+ if(id==='bkGo'){importBank($('#bkTxt').value,$('#bkRep').checked);return}
  if(id==='clGo'){loadClog();return}
  if(id==='xgAdd'){const lv=+$('#xgL').value,dt=$('#xgD').value;if(!(lv>1&&lv<=126)||!dt){toast('Enter level and date');return}S.xpGoals.push({skill:$('#xgS').value,level:lv,date:dt});save();render();return}
  if(id==='caAdd'){const n=$('#caN').value.trim(),x=+$('#caX').value;if(!n||!x){toast('Enter name and XP');return}S.customActs.push([n,x,parseLines($('#caI').value),parseLines($('#caO').value),S.calcSkill||'prayer']);save();render();return}
