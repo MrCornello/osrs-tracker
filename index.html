@@ -68,7 +68,7 @@ td.n,th.n{text-align:right}
 </style>
 </head>
 <body>
-<header><h1>OSRS price tracker</h1><span id="upd">Loading…</span></header>
+<header><h1>OSRS tracker</h1><span id="upd">Loading…</span></header>
 <main id="view"></main>
 <nav id="nav"></nav>
 <div id="sheet"><div id="sheetIn"></div></div>
@@ -96,8 +96,8 @@ const cls=n=>n>0?'up':n<0?'down':'';
 const ago=t=>{if(!t)return'–';const s=Date.now()/1e3-t;return s<60?Math.round(s)+'s ago':s<3600?Math.round(s/60)+'m ago':Math.round(s/3600)+'h ago'};
 const icon=id=>map[id]?.icon?IMG+encodeURIComponent(map[id].icon.replace(/ /g,'_')):'';
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}}
-let S=Object.assign({watch:[],alerts:[],port:[],recipes:null,goals:[],groups:['Flips','Skilling','Gear'],cash:0,bank:[],bankHist:[],rsn:'',gp:'week',sub:{},limits:{},xpGoals:[],quests:{},customActs:[],mult:1,flipMinVol:200},load());
-S.sub=S.sub||{};S.limits=S.limits||{};S.xpGoals=S.xpGoals||[];S.quests=S.quests||{};S.customActs=S.customActs||[];
+let S=Object.assign({watch:[],alerts:[],port:[],recipes:null,goals:[],groups:['Flips','Skilling','Gear'],cash:0,bank:[],bankHist:[],rsn:'',gp:'week',sub:{},limits:{},xpGoals:[],customActs:[],mult:1,flipMinVol:200},load());
+S.sub=S.sub||{};S.limits=S.limits||{};S.xpGoals=S.xpGoals||[];S.customActs=S.customActs||[];
 if(!S.recipes)S.recipes=DEF_RECIPES;
 let pushT,syncing=false;
 function save(auto){if(!auto){S.updated=Date.now();if(SY.gist){SY.dirty=true;saveSY();clearTimeout(pushT);pushT=setTimeout(syncPush,3000)}}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -151,7 +151,7 @@ async function refresh(){
   if(h.timestamp!==h1ts){h1ts=h.timestamp;try{h1old=(await j('/1h?timestamp='+(h1ts-86400))).data}catch(e){}}
   for(const w of S.watch)getTs(w.id,'1h');
   $('#upd').textContent='Updated '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-  snap();checkAlerts();syncPull();if(!document.activeElement?.matches('#view input,#view textarea'))render();
+  snap();checkAlerts();syncPull();if(!document.activeElement?.matches('input,textarea,select'))render();
  }catch(e){$('#upd').innerHTML='<span class="err">Offline: '+esc(e.message)+'</span>'}
 }
 async function getTs(id,st){
@@ -215,9 +215,9 @@ function vWatch(){
 }
 function vMovers(){
  const minV=S.minVol??500,rows=[];
- for(const id in h1){const a=hmid(h1[id]),b=hmid(h1old[id]);if(!a||!b||vol(id)<minV||!map[id])continue;rows.push([id,(a-b)/b*100,a])}
+ for(const id in h1){const a=hmid(h1[id]),b=hmid(h1old[id]);if(!a||!b||a<100||b<100||vol(id)<minV||!map[id])continue;rows.push([id,(a-b)/b*100,a])}
  rows.sort((x,y)=>moverDir==='up'?y[1]-x[1]:x[1]-y[1]);
- return `<h2>Biggest movers (last hour vs. 24h earlier)</h2>
+ return `<h2>Biggest movers (last hour vs. 24h earlier)</h2><p class="sub">Items worth 100 gp or more.</p>
  <div class="row"><button class="chip ${moverDir==='up'?'on':''}" data-mdir="up">Risers</button><button class="chip ${moverDir==='down'?'on':''}" data-mdir="down">Fallers</button>
  <label class="sub row" style="flex:1;justify-content:flex-end">Min. volume/h <input id="minV" type="number" inputmode="numeric" value="${minV}" style="width:110px"></label></div>
  ${h1ts&&!Object.keys(h1old).length?'<p class="sub">Loading 24h comparison…</p>':''}
@@ -238,7 +238,7 @@ function vPort(){
  const {v,c}=portVal(),pl=v-c;
  return `<h2>Trades &amp; investments</h2><p class="sub">Log what you buy to flip or invest, and see live profit after GE tax.</p>
  <div class="grid"><div class="stat"><span>Value (after tax)</span><b>${short(v)}</b></div><div class="stat"><span>Cost</span><b>${short(c)}</b></div><div class="stat"><span>Profit/loss</span><b class="${cls(pl)}">${short(pl)}</b></div><div class="stat"><span>ROI</span><b class="${cls(pl)}">${c?pct(pl/c*100):'–'}</b></div></div>
- <div class="card">${searchBox('ps','Item…')}<div class="row" style="margin-top:8px"><input id="pq" type="number" inputmode="numeric" placeholder="Quantity" style="flex:1"><input id="pp" type="number" inputmode="numeric" placeholder="Buy price each" style="flex:1"><button class="btn" id="padd">Add</button></div></div>
+ <div class="card">${searchBox('ps','Item…')}<div class="row" style="margin-top:8px"><input id="pq" type="text" inputmode="decimal" placeholder="Quantity" style="flex:1"><input id="pp" type="text" inputmode="decimal" placeholder="Buy price each" style="flex:1"><button class="btn" id="padd">Add</button></div></div>
  ${S.port.map((p,i)=>{const l=latest[p.id]?.low,val=l?(l-tax(l,p.id))*p.qty:null,g=val!=null?val-p.price*p.qty:null;
   if(p.sold)return'';
   return `<div class="card"><div class="item" data-open="${p.id}"><img onerror="this.style.visibility='hidden'" src="${icon(p.id)}" alt=""><div><div class="name">${esc(map[p.id]?.name)}</div><div class="sub">${fmt(p.qty)} × ${short(p.price)} · now ${short(l)}</div></div><div class="r"><div class="big ${cls(g)}">${short(g)}</div></div></div>
@@ -302,15 +302,17 @@ async function loadAcc(update){
  if(!S.rsn)return;accErr='';accBusy=true;if(tab==='account')render();
  const n=encodeURIComponent(S.rsn.trim());
  try{let r=await fetch(WOM+'/players/'+n,update?{method:'POST'}:{});
+  if(update&&r.status===429)r=await fetch(WOM+'/players/'+n);
   if(r.status===404&&!update)r=await fetch(WOM+'/players/'+n,{method:'POST'});
   if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.message||('HTTP '+r.status))}
   acc=await r.json();try{localStorage.setItem('osrs-acc',JSON.stringify(acc))}catch(e){}
   gains={};loadGains();
+  if(!update&&acc.updatedAt&&Date.now()-new Date(acc.updatedAt)>36e5){accBusy=false;return loadAcc(true)}
  }catch(e){accErr=e.message}
  accBusy=false;if(tab==='account')render();
 }
-async function loadGains(per){const p=per||S.gp||'week';if(gains[p]||!S.rsn)return;gains[p]={loading:1};
- try{const r=await fetch(WOM+'/players/'+encodeURIComponent(S.rsn.trim())+'/gained?period='+p);gains[p]=r.ok?await r.json():{err:'HTTP '+r.status}}catch(e){gains[p]={err:e.message}}
+async function loadGains(per){const p=per||S.gp||'week';if((gains[p]&&(gains[p].loading||Date.now()-(gains[p].t||0)<6e5))||!S.rsn)return;gains[p]={loading:1};
+ try{const r=await fetch(WOM+'/players/'+encodeURIComponent(S.rsn.trim())+'/gained?period='+p);gains[p]=r.ok?await r.json():{err:'HTTP '+r.status};gains[p].t=Date.now()}catch(e){gains[p]={err:e.message,t:Date.now()}}
  if(tab==='account'||tab==='home')render()}
 const cap=s=>String(s).replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
 function vAccount(){
@@ -348,7 +350,7 @@ function moversBank(){
 function vGoals(){const total=bankVal();return `<h2>Goals</h2>
   <p class="sub">Progress = total bank value incl. coins = <b class="gold">${short(total)}</b></p>
  ${S.goals.map((g,i)=>{const p=Math.min(100,total/g.target*100);return `<div class="card"><div class="row"><b style="flex:1">${esc(g.name)}</b><span class="sub">${short(total)} / ${short(g.target)}</span><button class="x" data-gdel="${i}" aria-label="Delete goal">×</button></div><div class="bar"><i style="width:${p}%"></i></div><div class="sub">${p.toFixed(1)}%${g.id&&latest[g.id]?' · live price '+short(latest[g.id].high):''}</div></div>`}).join('')}
- <div class="card">${searchBox('gs','Goal item (sets target to its price)…')}<div class="row" style="margin-top:8px"><input id="gn" placeholder="Goal name" style="flex:2"><input id="gt" type="number" inputmode="numeric" placeholder="Target gp" style="flex:1"><button class="btn" id="gadd">Add</button></div></div>`}
+ <div class="card">${searchBox('gs','Goal item (sets target to its price)…')}<div class="row" style="margin-top:8px"><input id="gn" placeholder="Goal name" style="flex:2"><input id="gt" type="text" inputmode="decimal" placeholder="Target gp (e.g. 50m)" style="flex:1"><button class="btn" id="gadd">Add</button></div></div>`}
 
 /* ---------- XP math ---------- */
 const XP=[0,0];{let p=0;for(let l=1;l<127;l++){p+=Math.floor(l+300*2**(l/7));XP[l+1]=Math.floor(p/4)}}
@@ -391,7 +393,7 @@ const parseLines=t=>t.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const
 
 /* ---------- XP goals ---------- */
 function vXpGoals(){
- const wk=gains.week?.data?.skills;if(acc&&!gains.week)loadGains('week');
+ const wk=gains.week?.data?.skills;if(acc)loadGains('week');
  return `<h2>XP goals</h2>${acc?'':'<p class="sub">Load your account under Stats first.</p>'}
  ${S.xpGoals.map((g,i)=>{const cx=curXp(g.skill)??0,need=Math.max(0,XP[g.level]-cx),days=Math.max(1,Math.ceil((new Date(g.date+'T23:59')-Date.now())/864e5)),perDay=need/days,rate=(wk?.[g.skill]?.experience?.gained||0)/7,ok=need===0||rate>=perDay,pc=Math.min(100,cx/XP[g.level]*100);
   return `<div class="card"><div class="row"><b style="flex:1">${esc(cap(g.skill))} ${g.level}</b><span class="sub">by ${esc(g.date)}</span><button class="x" data-xgdel="${i}" aria-label="Delete">×</button></div><div class="bar"><i style="width:${pc}%"></i></div>
@@ -403,11 +405,14 @@ function vXpGoals(){
 const H4=4*3600e3;
 function usedLimit(id){const a=(S.limits[id]||[]).filter(x=>Date.now()-x.t<H4);S.limits[id]=a;return{used:a.reduce((s,x)=>s+x.q,0),reset:a.length?a[0].t+H4:null}}
 function flips(cash,minV,n){
+ // Uses last-hour average prices (not single trades) and caps the amount to what actually traded.
  const r=[];
- for(const id in latest){const m=map[id],l=latest[id];if(!m||!l.high||!l.low||vol(id)<minV)continue;
-  const mg=l.high-l.low-tax(l.high,id);if(mg<=0)continue;
-  const {used}=usedLimit(id),room=m.limit?m.limit-used:1e9,q=Math.max(0,Math.min(room,Math.floor(cash/l.low)));if(!q)continue;
-  r.push({id:+id,mg,q,p:mg*q,roi:mg/l.low*100,l})}
+ for(const id in h1){const m=map[id],a=h1[id];if(!m||!a.avgHighPrice||!a.avgLowPrice)continue;
+  const lv=a.lowPriceVolume||0,hv=a.highPriceVolume||0;if(!lv||!hv||lv+hv<minV)continue;
+  const buy=a.avgLowPrice,sell=a.avgHighPrice,mg=sell-buy-tax(sell,id);if(mg<=0)continue;
+  const roi=mg/buy*100;if(roi>25)continue;
+  const {used}=usedLimit(id),room=Math.max(0,(m.limit||Infinity)-used),q=Math.min(room,Math.floor(cash/buy),Math.min(lv,hv));if(!q)continue;
+  r.push({id:+id,mg,q,p:mg*q,roi,buy,sell})}
  return r.sort((a,b)=>b.p-a.p).slice(0,n);
 }
 const hm=ms=>{const m=Math.max(0,Math.round(ms/6e4));return Math.floor(m/60)+'h '+(m%60)+'m'};
@@ -416,21 +421,21 @@ function vFlips(){
  const active=Object.keys(S.limits).map(id=>({id,...usedLimit(id)})).filter(x=>x.used);
  return `<h2>Best flips right now</h2>
  <div class="grid"><label class="sub">Cash to flip with<input id="fCash" type="text" inputmode="decimal" value="${cash}"></label><label class="sub">Min. volume/h<input id="fVol" type="number" inputmode="numeric" value="${minV}"></label></div>
- <p class="sub">Buy at the instant-sell price, sell at the instant-buy price. Profit is after GE tax, for as many as your cash and the 4h buy limit allow. Margins move fast. Check volume before buying.</p>
+ <p class="sub">Based on last-hour average prices. Buy around the average instant-sell price, sell around the average instant-buy price. Profit is after GE tax, for as many as your cash, the 4h buy limit and last hour's volume allow. Margins move fast. Check volume before buying.</p>
  ${active.length?`<div class="card"><b>Buy limit timers</b>${active.map(a=>`<div class="row"><span style="flex:1">${esc(map[a.id]?.name)}</span><span class="sub">${fmt(a.used)}/${fmt(map[a.id]?.limit)} · resets in ${hm(a.reset-Date.now())}</span></div>`).join('')}</div>`:''}
- ${rows.length?rows.map(f=>`<div class="card item" data-open="${f.id}"><img onerror="this.style.visibility='hidden'" src="${icon(f.id)}" alt=""><div><div class="name">${esc(map[f.id].name)}</div><div class="sub">Buy ${short(f.l.low)} → sell ${short(f.l.high)} · ${fmt(f.q)}× · ROI ${pct(f.roi)} · vol ${short(vol(f.id))}/h</div></div><div class="r"><div class="big up">${short(f.p)}</div><button class="btn alt sm" data-bought="${f.id}:${f.q}">Bought</button></div></div>`).join(''):'<p class="sub">Nothing matches. Add cash or lower the minimum volume.</p>'}`;
+ ${rows.length?rows.map(f=>`<div class="card item" data-open="${f.id}"><img onerror="this.style.visibility='hidden'" src="${icon(f.id)}" alt=""><div><div class="name">${esc(map[f.id].name)}</div><div class="sub">Buy ~${short(f.buy)} → sell ~${short(f.sell)} · ${fmt(f.q)}× · ROI ${pct(f.roi)} · vol ${short(vol(f.id))}/h</div></div><div class="r"><div class="big up">${short(f.p)}</div><button class="btn alt sm" data-bought="${f.id}:${f.q}:${Math.round(f.buy)}">Bought</button></div></div>`).join(''):'<p class="sub">Nothing matches. Add cash or lower the minimum volume.</p>'}`;
 }
 
 /* ---------- Collection log (TempleOSRS) ---------- */
-async function loadClog(){
- clogBusy=true;clogErr='';render();
+async function loadClog(quiet){
+ clogBusy=!quiet;clogErr='';if(!quiet)render();
  try{const r=await fetch('data/clog.json?'+Date.now(),{cache:'no-store'});
   if(r.status===404)throw Error('No collection log data yet. It is fetched from TempleOSRS by your GitHub repo every 3 hours (see "How to sync your log").');
   if(!r.ok)throw Error('HTTP '+r.status);const o=await r.json();
   if(!o.data)throw Error('No data');
   clog={t:Date.now(),d:o.data};try{localStorage.setItem('osrs-clog',JSON.stringify(clog))}catch(e){}
   if(!petInfo){const h=await fetch('data/pet-hours.json?'+Date.now(),{cache:'no-store'});if(h.ok){petInfo={t:Date.now(),d:await h.json()};try{localStorage.setItem('osrs-petinfo',JSON.stringify(petInfo))}catch(e){}}}
- }catch(e){clogErr=String(e.message||e)}
+ }catch(e){if(!quiet||!clog)clogErr=String(e.message||e)}
  clogBusy=false;render();
 }
 function vClog(){
@@ -489,7 +494,7 @@ function vNextPet(){
 /* ---------- Home ---------- */
 function vHome(){
  const total=bankVal(),h=S.bankHist,prev=h.length>1?h[h.length-2].v:null;
- if(acc&&!gains.day)loadGains('day');
+ if(acc)loadGains('day');
  const gd=gains.day?.data?.skills,xpToday=gd?.overall?.experience?.gained;
  const top=Object.entries(gd||{}).filter(([k,v])=>k!=='overall'&&v.experience?.gained>0).sort((a,b)=>b[1].experience.gained-a[1].experience.gained).slice(0,3);
  const fired=S.alerts.filter(a=>a.fired),fl=flips(S.flipCash??(+S.cash||0),S.flipMinVol??200,3);
@@ -500,10 +505,11 @@ function vHome(){
   <div class="stat" data-go="account:clog"><span>Collection log</span><b>${clog?fmt(clog.d.total_collections_finished)+' / '+fmt(clog.d.total_collections_available):'–'}</b></div>
   <div class="stat" data-go="account:pets"><span>Pets</span><b>${petRows().length?petRows().filter(r=>r.has).length+' / '+petRows().length:'–'}</b><span>${petNext()?'Next: '+esc(petNext().name):'&nbsp;'}</span></div>
  </div>
+ ${SY.gist&&SY.err?`<div class="card" data-go="more:x"><b class="err">Sync problem:</b> <span class="sub">${esc(SY.err)}. If your token expired, make a new one and connect again under More.</span></div>`:''}
  ${moversBank()}
  ${fired.length?`<h2>Triggered alerts</h2>${fired.map(a=>itemRow(a.id,[`<b>${fmt(latest[a.id]?.[a.dir==='above'?'high':'low'])}</b>`,`${a.dir} ${fmt(a.price)}`])).join('')}`:''}
  <h2>Top flips for your cash</h2>
- ${fl.length?fl.map(f=>itemRow(f.id,[`<div class="big up">${short(f.p)}</div>`,`${fmt(f.q)}× · buy ${short(f.l.low)} → ${short(f.l.high)}`])).join(''):'<p class="sub">Add coins in Bank to see flips you can afford.</p>'}
+ ${fl.length?fl.map(f=>itemRow(f.id,[`<div class="big up">${short(f.p)}</div>`,`${fmt(f.q)}× · buy ~${short(f.buy)} → ~${short(f.sell)}`])).join(''):'<p class="sub">Add coins in Bank to see flips you can afford.</p>'}
  <div class="row" style="margin-top:12px"><button class="btn alt sm" data-go="market:flips">All flips</button><button class="btn alt sm" data-go="market:calc">Skill calc</button><button class="btn alt sm" data-go="account:xpgoals">XP goals</button></div>`;
 }
 function recipeCalc(r){
@@ -521,9 +527,9 @@ function vRecipes(){
 }
 function vAlch(){
  const nat=idOf('Nature rune'),np=latest[nat]?.high||0,rows=[];
- for(const id in latest){const m=map[id],p=latest[id].high;if(!m?.highalch||!p)continue;rows.push([id,m.highalch-p-np,p])}
+ const now=Date.now()/1e3;for(const id in latest){const m=map[id],p=Math.max(latest[id].high||0,h1[id]?.avgHighPrice||0,h1[id]?.avgLowPrice||0);if(!m?.highalch||!p||vol(id)<10||now-(latest[id].highTime||0)>6*3600)continue;rows.push([id,m.highalch-p-np,p])}
  rows.sort((a,b)=>b[1]-a[1]);
- return `<h2>High alch profit</h2><p class="sub">Alch value − GE buy price − nature rune (${fmt(np)} gp). Check buy limits and volume before buying.</p>
+ return `<h2>High alch profit</h2><p class="sub">Alch value − GE buy price − nature rune (${fmt(np)} gp). Uses the highest recent price and only items with 10+ trades in the last hour. Check buy limits and volume before buying.</p>
  ${rows.slice(0,40).map(([id,pr,p])=>itemRow(id,[`<div class="big ${cls(pr)}">${short(pr)}</div><div class="sub">×${fmt(map[id].limit)} = ${short(pr*(map[id].limit||0))}</div>`,`Buy ${short(p)} · Alch ${short(map[id].highalch)} · Vol ${short(vol(id))}/h`])).join('')}`;
 }
 function vMore(){
@@ -623,7 +629,7 @@ function renderDetail(){
  <div class="chips" style="margin-top:12px">${[['5m','~1 day'],['1h','~2 weeks'],['6h','~3 months'],['24h','~1 year'],['all','All time']].map(([s,lbl])=>`<button class="chip ${s===step?'on':''}" data-step="${s}">${lbl}</button>`).join('')}</div>
  ${step==='all'?histView(id):d?chart(d):'<p class="sub">Loading chart…</p>'}
  <h2>Price alert</h2>
- <div class="row"><select id="adir" style="width:auto"><option value="above">Buy price above</option><option value="below">Sell price below</option></select><input id="ap" type="number" inputmode="numeric" placeholder="Price" style="flex:1;width:auto"><button class="btn" id="aadd">Add</button></div>
+ <div class="row"><select id="adir" style="width:auto"><option value="above">Buy price above</option><option value="below">Sell price below</option></select><input id="ap" type="text" inputmode="decimal" placeholder="Price (e.g. 11.5m)" style="flex:1;width:auto"><button class="btn" id="aadd">Add</button></div>
  ${S.alerts.filter(a=>a.id===id).map(a=>`<p class="sub">🔔 ${a.dir} ${fmt(a.price)}</p>`).join('')}
  <h2>Watchlist</h2>
  <div class="row">${w?`<select id="wg" style="flex:1"><option value="">No group</option>${S.groups.map(g=>`<option ${w.group===g?'selected':''}>${esc(g)}</option>`).join('')}</select><button class="btn alt" id="wdel">Remove</button>`:`<button class="btn" id="wadd">Add to watchlist</button>`}</div>
@@ -641,7 +647,7 @@ document.addEventListener('click',async e=>{
  if(d('group')!=null){group=d('group');render();return}
  if(d('sub')){const [t2,k]=d('sub').split(':');S.sub[t2]=k;save(true);render();return}
  if(d('go')){const [t2,k]=d('go').split(':');tab=t2;S.sub[t2]=k;save(true);scrollTo(0,0);render();return}
- if(d('bought')){const [bid,q]=d('bought').split(':').map(Number);(S.limits[bid]=S.limits[bid]||[]).push({t:Date.now(),q});S.port.push({id:bid,qty:q,price:latest[bid]?.low||0,t:Date.now()});save();toast('Logged in Trades · buy limit timer started');render();return}
+ if(d('bought')){const [bid,q,bp]=d('bought').split(':').map(Number);(S.limits[bid]=S.limits[bid]||[]).push({t:Date.now(),q});S.port.push({id:bid,qty:q,price:bp||latest[bid]?.low||0,t:Date.now()});save();toast('Logged in Trades · buy limit timer started');render();return}
  if(d('sold')!=null){const i2=+d('sold'),v=num($(`[data-sellp="${i2}"]`).value||'')||latest[S.port[i2].id]?.high;if(!v){toast('Enter the sell price');return}S.port[i2].sold={price:v,t:Date.now()};save();render();return}
  if(d('xgdel')!=null){S.xpGoals.splice(+d('xgdel'),1);save();render();return}
  if(d('gp')){S.gp=d('gp');save();loadGains();render();return}
@@ -654,7 +660,7 @@ document.addEventListener('click',async e=>{
  if(d('adel')!=null){S.alerts.splice(+d('adel'),1);save();render();return}
  if(d('grdel')!=null){const g=S.groups.splice(+d('grdel'),1)[0];S.watch.forEach(w=>{if(w.group===g)w.group=''});if(group===g)group='All';save();render();return}
  const id=t.id;
- if(id==='padd'){const pid=+$('#ps').dataset.id||idOf($('#ps').value),q=+$('#pq').value,p=+$('#pp').value;if(!pid||!q||!p){toast('Pick an item, quantity and price');return}S.port.push({id:pid,qty:q,price:p,t:Date.now()});save();render();return}
+ if(id==='padd'){const pid=+$('#ps').dataset.id||idOf($('#ps').value),q=num($('#pq').value),p=num($('#pp').value);if(!pid||!q||!p){toast('Pick an item, quantity and price');return}S.port.push({id:pid,qty:q,price:p,t:Date.now()});save();render();return}
  if(id==='bkAdd'){const bid=+$('#bkS').dataset.id||idOf($('#bkS').value),q=num($('#bkQ').value||'1');if(!bid||!q){toast('Pick an item and amount');return}bankAdd(bid,q);save();snap();render();return}
  if(id==='bkPaste'){let t='';try{t=await navigator.clipboard.readText()}catch(err){toast('Could not read the clipboard. Paste it into "Import from text" instead.');return}importBank(t,true);return}
  if(id==='bkUndo'){if(S.bankPrev){S.bank=S.bankPrev.bank;S.cash=S.bankPrev.cash;S.bankPrev=null;save();snap();render();toast('Import undone')}return}
@@ -666,13 +672,13 @@ document.addEventListener('click',async e=>{
  if(id==='xgAdd'){const lv=+$('#xgL').value,dt=$('#xgD').value;if(!(lv>1&&lv<=126)||!dt){toast('Enter level and date');return}S.xpGoals.push({skill:$('#xgS').value,level:lv,date:dt});save();render();return}
  if(id==='caAdd'){const n=$('#caN').value.trim(),x=+$('#caX').value;if(!n||!x){toast('Enter name and XP');return}S.customActs.push([n,x,parseLines($('#caI').value),parseLines($('#caO').value),S.calcSkill||'prayer']);save();render();return}
  if(id==='accGo'||id==='accUpd'){S.rsn=$('#rsn').value.trim();save();acc=null;loadAcc(id==='accUpd');return}
- if(id==='gadd'){const n=$('#gn').value.trim(),tg=+$('#gt').value;if(!n||!tg){toast('Enter a name and target');return}S.goals.push({name:n,target:tg,id:+$('#gs').dataset.id||null});save();render();return}
+ if(id==='gadd'){const n=$('#gn').value.trim(),tg=num($('#gt').value);if(!n||!tg){toast('Enter a name and target');return}S.goals.push({name:n,target:tg,id:+$('#gs').dataset.id||null});save();render();return}
  if(id==='radd'){const o=$('#ro').value.trim();if(!idOf(o)){toast('Product not found: check the exact item name');return}
   const ins=$('#ri').value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const m=s.match(/^(\d+)\s*x?\s+(.+)$/i);return m?[m[2].trim(),+m[1]]:[s,1]});
   const bad=ins.filter(([n])=>!idOf(n));if(!ins.length||bad.length){toast('Not found: '+(bad.map(b=>b[0]).join(', ')||'no parts'));return}
   S.recipes.push({name:map[idOf(o)].name,out:map[idOf(o)].name,inputs:ins.map(([n,q])=>[map[idOf(n)].name,q])});save();render();return}
  if(id==='rreset'){S.recipes=JSON.parse(JSON.stringify(DEF_RECIPES));save();render();return}
- if(id==='aadd'){const p=+$('#ap').value;if(!p)return;S.alerts.push({id:detail,dir:$('#adir').value,price:p,fired:false});save();checkAlerts();renderDetail();toast('Alert added');return}
+ if(id==='aadd'){const p=num($('#ap').value);if(!p){toast('Enter a price');return}S.alerts.push({id:detail,dir:$('#adir').value,price:p,fired:false});save();checkAlerts();renderDetail();toast('Alert added');return}
  if(id==='wadd'){S.watch.push({id:detail,group:''});save();renderDetail();render();return}
  if(id==='wdel'){S.watch=S.watch.filter(w=>w.id!==detail);save();closeDetail();return}
  if(id==='gradd'){const n=$('#grn').value.trim();if(n&&!S.groups.includes(n)){S.groups.push(n);save();render()}return}
@@ -703,16 +709,18 @@ document.addEventListener('change',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='rsn')$('#accGo').click();if(e.key==='Escape'&&detail)closeDetail();if(e.key==='Enter'&&e.target.closest('.sugg li'))e.target.click()});
 
 (async()=>{
- render();
- try{await loadMap()}catch(e){$('#upd').innerHTML='<span class="err">Could not load items: '+esc(e.message)+'</span>';return}
- if(!S.init){const b=idOf('Old school bond');if(b)S.watch.push({id:b,group:''});S.init=1;save()}
  try{acc=JSON.parse(localStorage.getItem('osrs-acc'))}catch(e){}
  try{clog=JSON.parse(localStorage.getItem('osrs-clog'))}catch(e){}
  try{petInfo=JSON.parse(localStorage.getItem('osrs-petinfo'))}catch(e){}
- if(S.rsn)loadAcc(false);
+ render();
+ // These don't need item prices, so start them first.
+ loadClog(true);
+ if(S.rsn)loadAcc(acc?.updatedAt&&Date.now()-new Date(acc.updatedAt)>36e5);
  syncPull();
- await refresh();setInterval(refresh,60000);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();loadClog(true)}});
+ while(true){try{await loadMap();break}catch(e){$('#upd').innerHTML='<span class="err">Could not load items: '+esc(e.message)+'. Retrying…</span>';await new Promise(r=>setTimeout(r,30000))}}
+ if(!S.init){const b=idOf('Old school bond');if(b)S.watch.push({id:b,group:''});S.init=1;save(true)}
+ render();await refresh();setInterval(refresh,60000);
 })();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
