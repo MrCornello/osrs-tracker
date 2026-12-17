@@ -41,6 +41,7 @@ button{font:inherit;cursor:pointer}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .stat{background:#1f1a12;border-radius:8px;padding:8px 10px}
 .stat b{display:block;font-size:17px}
+[data-go]{cursor:pointer}
 .stat span{font-size:13px;color:var(--dim)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0}
 .chip{flex:none;background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:20px;padding:6px 12px;font-size:14px;min-height:36px}
@@ -84,7 +85,7 @@ const DEF_RECIPES=[
  {name:'Saradomin brew(3)',out:'Saradomin brew(3)',inputs:[['Toadflax potion (unf)',1],['Crushed nest',1]]},
  {name:"Dharok's armour set",out:"Dharok's armour set",inputs:[["Dharok's helm",1],["Dharok's platebody",1],["Dharok's platelegs",1],["Dharok's greataxe",1]]}
 ];
-let map={},byName={},latest={},h1={},h1old={},h1ts=0,ts={},tab='bank',mk='movers',acc=null,accErr='',accBusy=false,gains={},group='All',moverDir='up',detail=null,step='1h';
+let map={},byName={},latest={},h1={},h1old={},h1ts=0,ts={},tab='home',clog=null,clogErr='',clogBusy=false,quests=null,acc=null,accErr='',accBusy=false,gains={},group='All',moverDir='up',detail=null,step='1h';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>n==null||isNaN(n)?'–':Math.round(n).toLocaleString('en-US');
@@ -94,7 +95,8 @@ const cls=n=>n>0?'up':n<0?'down':'';
 const ago=t=>{if(!t)return'–';const s=Date.now()/1e3-t;return s<60?Math.round(s)+'s ago':s<3600?Math.round(s/60)+'m ago':Math.round(s/3600)+'h ago'};
 const icon=id=>map[id]?.icon?IMG+encodeURIComponent(map[id].icon.replace(/ /g,'_')):'';
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}}
-let S=Object.assign({watch:[],alerts:[],port:[],recipes:null,goals:[],groups:['Flips','Skilling','Gear'],cash:0,bank:[],bankHist:[],rsn:'',gp:'week'},load());
+let S=Object.assign({watch:[],alerts:[],port:[],recipes:null,goals:[],groups:['Flips','Skilling','Gear'],cash:0,bank:[],bankHist:[],rsn:'',gp:'week',sub:{},limits:{},xpGoals:[],quests:{},customActs:[],mult:1,flipMinVol:200},load());
+S.sub=S.sub||{};S.limits=S.limits||{};S.xpGoals=S.xpGoals||[];S.quests=S.quests||{};S.customActs=S.customActs||[];
 if(!S.recipes)S.recipes=DEF_RECIPES;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 async function j(p){const r=await fetch(API+p);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
@@ -163,7 +165,10 @@ function bindSearch(idp,onPick){
  L.onclick=e=>{const li=e.target.closest('li');if(li){L.hidden=true;i.value=map[li.dataset.id].name;onPick(+li.dataset.id)}};
 }
 
-const TABS=[['bank','Bank'],['account','Account'],['watch','Prices'],['market','Market'],['port','Trades'],['more','More']];
+const TABS=[['home','Home'],['bank','Bank'],['account','Account'],['watch','Prices'],['market','Market'],['more','More']];
+const SUBS={bank:[['items','Items'],['trades','Trades'],['goals','Goals']],account:[['stats','Stats'],['xpgoals','XP goals'],['clog','Collection log'],['quests','Quests']],market:[['flips','Flips'],['movers','Movers'],['recipes','Recipes & money'],['alch','High alch'],['calc','Skill calc']]};
+const subOf=t=>S.sub[t]||SUBS[t][0][0];
+function subNav(t){return `<div class="chips" style="margin-top:8px">${SUBS[t].map(([k,l])=>`<button class="chip ${k===subOf(t)?'on':''}" data-sub="${t}:${k}">${l}</button>`).join('')}</div>`}
 function nav(){$('#nav').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}
 
 function vWatch(){
@@ -186,14 +191,27 @@ function vMovers(){
  ${h1ts&&!Object.keys(h1old).length?'<p class="sub">Loading 24h comparison…</p>':''}
  ${rows.slice(0,25).map(([id,c,a])=>itemRow(id,[`<div class="big ${cls(c)}">${pct(c)}</div>`,`Avg ${short(a)} · Vol ${short(vol(id))}/h`])).join('')}`;
 }
-function portVal(){let v=0,c=0;for(const p of S.port){const l=latest[p.id]?.low;if(!l)continue;v+=(l-tax(l,p.id))*p.qty;c+=p.price*p.qty}return{v,c}}
+function portVal(){let v=0,c=0;for(const p of S.port){if(p.sold)continue;const l=latest[p.id]?.low;if(!l)continue;v+=(l-tax(l,p.id))*p.qty;c+=p.price*p.qty}return{v,c}}
+const realized=p=>(p.sold.price-tax(p.sold.price,p.id))*p.qty-p.price*p.qty;
+function tradeStats(){
+ const sold=S.port.map((p,i)=>({...p,i})).filter(p=>p.sold);if(!sold.length)return'';
+ const now=Date.now(),sum=f=>sold.filter(f).reduce((a,p)=>a+realized(p),0);
+ const by=[...sold].sort((a,b)=>realized(b)-realized(a));
+ return `<h2>Completed trades</h2>
+ <div class="grid"><div class="stat"><span>Last 7 days</span><b class="${cls(sum(p=>now-p.sold.t<7*864e5))}">${short(sum(p=>now-p.sold.t<7*864e5))}</b></div><div class="stat"><span>Last 30 days</span><b class="${cls(sum(p=>now-p.sold.t<30*864e5))}">${short(sum(p=>now-p.sold.t<30*864e5))}</b></div><div class="stat"><span>All time</span><b class="${cls(sum(()=>1))}">${short(sum(()=>1))}</b></div><div class="stat"><span>Trades</span><b>${sold.length}</b></div></div>
+ <div class="grid" style="margin-top:8px"><div class="stat"><span>Best trade</span><b class="${cls(realized(by[0]))}">${esc(map[by[0].id]?.name)}</b><span>${short(realized(by[0]))}</span></div><div class="stat"><span>Worst trade</span><b class="${cls(realized(by[by.length-1]))}">${esc(map[by[by.length-1].id]?.name)}</b><span>${short(realized(by[by.length-1]))}</span></div></div>
+ <table style="margin-top:8px"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Buy</th><th class="n">Sell</th><th class="n">Profit</th><th></th></tr></thead><tbody>${[...sold].reverse().slice(0,30).map(p=>`<tr><td>${esc(map[p.id]?.name)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${short(p.price)}</td><td class="n">${short(p.sold.price)}</td><td class="n ${cls(realized(p))}">${short(realized(p))}</td><td><button class="x" style="min-height:28px" data-pdel="${p.i}" aria-label="Delete">×</button></td></tr>`).join('')}</tbody></table>`;
+}
 function vPort(){
  const {v,c}=portVal(),pl=v-c;
  return `<h2>Trades &amp; investments</h2><p class="sub">Log what you buy to flip or invest, and see live profit after GE tax.</p>
  <div class="grid"><div class="stat"><span>Value (after tax)</span><b>${short(v)}</b></div><div class="stat"><span>Cost</span><b>${short(c)}</b></div><div class="stat"><span>Profit/loss</span><b class="${cls(pl)}">${short(pl)}</b></div><div class="stat"><span>ROI</span><b class="${cls(pl)}">${c?pct(pl/c*100):'–'}</b></div></div>
  <div class="card">${searchBox('ps','Item…')}<div class="row" style="margin-top:8px"><input id="pq" type="number" inputmode="numeric" placeholder="Quantity" style="flex:1"><input id="pp" type="number" inputmode="numeric" placeholder="Buy price each" style="flex:1"><button class="btn" id="padd">Add</button></div></div>
  ${S.port.map((p,i)=>{const l=latest[p.id]?.low,val=l?(l-tax(l,p.id))*p.qty:null,g=val!=null?val-p.price*p.qty:null;
-  return `<div class="card item" data-open="${p.id}"><img onerror="this.style.visibility='hidden'" src="${icon(p.id)}" alt=""><div><div class="name">${esc(map[p.id]?.name)}</div><div class="sub">${fmt(p.qty)} × ${short(p.price)} · now ${short(l)}</div></div><div class="r"><div class="big ${cls(g)}">${short(g)}</div><button class="btn alt sm" data-pdel="${i}">Remove</button></div></div>`}).join('')}
+  if(p.sold)return'';
+  return `<div class="card"><div class="item" data-open="${p.id}"><img onerror="this.style.visibility='hidden'" src="${icon(p.id)}" alt=""><div><div class="name">${esc(map[p.id]?.name)}</div><div class="sub">${fmt(p.qty)} × ${short(p.price)} · now ${short(l)}</div></div><div class="r"><div class="big ${cls(g)}">${short(g)}</div></div></div>
+  <div class="row" style="margin-top:6px"><input data-sellp="${i}" type="text" inputmode="decimal" placeholder="Sold for (each)" style="flex:1"><button class="btn sm" data-sold="${i}">Sold</button><button class="btn alt sm" data-pdel="${i}">Remove</button></div></div>`}).join('')}
+ ${tradeStats()}
 `;
 }
 const WOM='https://api.wiseoldman.net/v2';
@@ -223,6 +241,7 @@ function vBank(){
  const pts=h.map(x=>({timestamp:new Date(x.d+'T12:00').getTime()/1e3,avgHighPrice:x.v}));
  return `<h2>My bank</h2>
  <div class="grid"><div class="stat"><span>Total value</span><b class="gold">${short(total)}</b></div><div class="stat"><span>Since last day</span><b class="${cls(total-prev)}">${prev?short(total-prev):'–'}</b></div><div class="stat"><span>Since start</span><b class="${cls(total-first)}">${first?pct((total-first)/first*100):'–'}</b></div><div class="stat"><span>Different items</span><b>${S.bank.length}</b></div></div>
+ ${moversBank()}
  ${pts.length>1?`<h2>Bank value over time</h2>${chart(pts,false,'Bank value')}`:'<p class="sub">A value graph builds up here: one point is saved per day you open the app.</p>'}
  <div class="card">${searchBox('bkS','Add item…')}<div class="row" style="margin-top:8px"><input id="bkQ" type="text" inputmode="decimal" placeholder="Amount (e.g. 250, 1.5k, 2m)" style="flex:1"><button class="btn" id="bkAdd">Add</button></div></div>
  <div class="card row"><span class="item" style="grid-template-columns:36px minmax(0,1fr);flex:1;cursor:default"><img onerror="this.style.visibility='hidden'" src="${icon(idOf('Coins')||995)}" alt=""><span class="name">Coins</span></span><input id="cash" type="text" inputmode="decimal" value="${+S.cash||0}" style="width:140px" aria-label="Coins"></div>
@@ -232,10 +251,7 @@ function vBank(){
  <textarea id="bkTxt" rows="5"></textarea>
  <label class="row sub" style="margin:8px 0"><input type="checkbox" id="bkRep" style="width:auto"> Replace my whole bank (otherwise amounts are added)</label>
  <button class="btn" id="bkGo">Import</button></details>
- <h2>Goals</h2>
-  <p class="sub">Progress = total bank value incl. coins = <b class="gold">${short(total)}</b></p>
- ${S.goals.map((g,i)=>{const p=Math.min(100,total/g.target*100);return `<div class="card"><div class="row"><b style="flex:1">${esc(g.name)}</b><span class="sub">${short(total)} / ${short(g.target)}</span><button class="x" data-gdel="${i}" aria-label="Delete goal">×</button></div><div class="bar"><i style="width:${p}%"></i></div><div class="sub">${p.toFixed(1)}%${g.id&&latest[g.id]?' · live price '+short(latest[g.id].high):''}</div></div>`}).join('')}
- <div class="card">${searchBox('gs','Goal item (sets target to its price)…')}<div class="row" style="margin-top:8px"><input id="gn" placeholder="Goal name" style="flex:2"><input id="gt" type="number" inputmode="numeric" placeholder="Target gp" style="flex:1"><button class="btn" id="gadd">Add</button></div></div>`;
+`;
 }
 async function loadAcc(update){
  if(!S.rsn)return;accErr='';accBusy=true;if(tab==='account')render();
@@ -248,9 +264,9 @@ async function loadAcc(update){
  }catch(e){accErr=e.message}
  accBusy=false;if(tab==='account')render();
 }
-async function loadGains(){const p=S.gp||'week';if(gains[p]||!S.rsn)return;gains[p]={loading:1};
+async function loadGains(per){const p=per||S.gp||'week';if(gains[p]||!S.rsn)return;gains[p]={loading:1};
  try{const r=await fetch(WOM+'/players/'+encodeURIComponent(S.rsn.trim())+'/gained?period='+p);gains[p]=r.ok?await r.json():{err:'HTTP '+r.status}}catch(e){gains[p]={err:e.message}}
- if(tab==='account')render()}
+ if(tab==='account'||tab==='home')render()}
 const cap=s=>String(s).replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
 function vAccount(){
  const sk=acc?.latestSnapshot?.data?.skills||{},bo=acc?.latestSnapshot?.data?.bosses||{},g=gains[S.gp||'week'],gs=g?.data?.skills||{};
@@ -276,8 +292,163 @@ function vAccount(){
  <p class="sub">Data from Wise Old Man (wiseoldman.net), which reads the official hiscores. Tap Update to fetch your newest stats from the hiscores. Your account must be on the hiscores.</p>`
  :'<p class="sub">Enter your username and tap Load to see your levels, XP and progress.</p>'}`;
 }
-function vMarket(){
- return `<div class="chips" style="margin-top:8px">${[['movers','Movers'],['recipes','Recipes'],['alch','High alch']].map(([k,l])=>`<button class="chip ${k===mk?'on':''}" data-mk="${k}">${l}</button>`).join('')}</div>${{movers:vMovers,recipes:vRecipes,alch:vAlch}[mk]()}`;
+function moversBank(){
+ const r=S.bank.map(b=>{const now=priceOf(b.id),old=hmid(h1old[b.id]);return{id:b.id,d:now&&old?(now-old)*b.qty:null}}).filter(x=>x.d);
+ if(!r.length)return'';
+ r.sort((a,b)=>b.d-a.d);const tot=r.reduce((a,b)=>a+b.d,0);
+ const li=x=>`<div class="row" data-open="${x.id}" style="cursor:pointer"><span style="flex:1" class="name">${esc(map[x.id]?.name)}</span><b class="${cls(x.d)}">${x.d>0?'+':''}${short(x.d)}</b></div>`;
+ return `<div class="card"><div class="row"><b style="flex:1">Last 24h</b><b class="${cls(tot)}">${tot>0?'+':''}${short(tot)}</b></div>
+ <div class="grid" style="margin-top:6px"><div><div class="sub">Winners</div>${r.filter(x=>x.d>0).slice(0,3).map(li).join('')||'<div class="sub">–</div>'}</div><div><div class="sub">Losers</div>${r.filter(x=>x.d<0).reverse().slice(0,3).map(li).join('')||'<div class="sub">–</div>'}</div></div></div>`;
+}
+function vGoals(){const total=bankVal();return `<h2>Goals</h2>
+  <p class="sub">Progress = total bank value incl. coins = <b class="gold">${short(total)}</b></p>
+ ${S.goals.map((g,i)=>{const p=Math.min(100,total/g.target*100);return `<div class="card"><div class="row"><b style="flex:1">${esc(g.name)}</b><span class="sub">${short(total)} / ${short(g.target)}</span><button class="x" data-gdel="${i}" aria-label="Delete goal">×</button></div><div class="bar"><i style="width:${p}%"></i></div><div class="sub">${p.toFixed(1)}%${g.id&&latest[g.id]?' · live price '+short(latest[g.id].high):''}</div></div>`}).join('')}
+ <div class="card">${searchBox('gs','Goal item (sets target to its price)…')}<div class="row" style="margin-top:8px"><input id="gn" placeholder="Goal name" style="flex:2"><input id="gt" type="number" inputmode="numeric" placeholder="Target gp" style="flex:1"><button class="btn" id="gadd">Add</button></div></div>`}
+
+/* ---------- XP math ---------- */
+const XP=[0,0];{let p=0;for(let l=1;l<127;l++){p+=Math.floor(l+300*2**(l/7));XP[l+1]=Math.floor(p/4)}}
+const lvlFor=x=>{let l=1;while(l<126&&XP[l+1]<=x)l++;return l};
+const SKILLS=['attack','defence','strength','hitpoints','ranged','prayer','magic','cooking','woodcutting','fletching','fishing','firemaking','crafting','smithing','mining','herblore','agility','thieving','slayer','farming','runecraft','hunter','construction'];
+const skillList=()=>{const k=Object.keys(acc?.latestSnapshot?.data?.skills||{}).filter(x=>x!=='overall');return k.length?k:SKILLS};
+const curXp=sk=>acc?.latestSnapshot?.data?.skills?.[sk]?.experience;
+
+/* ---------- Skill calculator ---------- */
+const ACTS={
+ prayer:[['Big bones',15,[['Big bones',1]],[]],['Dragon bones',72,[['Dragon bones',1]],[]],['Superior dragon bones',150,[['Superior dragon bones',1]],[]]],
+ cooking:[['Lobster',120,[['Raw lobster',1]],[['Lobster',1]]],['Monkfish',150,[['Raw monkfish',1]],[['Monkfish',1]]],['Karambwan',190,[['Raw karambwan',1]],[['Cooked karambwan',1]]],['Shark',210,[['Raw shark',1]],[['Shark',1]]]],
+ herblore:[['Prayer potion(3)',87.5,[['Ranarr potion (unf)',1],['Snape grass',1]],[['Prayer potion(3)',1]]],['Super restore(3)',142.5,[['Snapdragon potion (unf)',1],["Red spiders' eggs",1]],[['Super restore(3)',1]]],['Ranging potion(3)',162.5,[['Dwarf weed potion (unf)',1],['Wine of zamorak',1]],[['Ranging potion(3)',1]]],['Saradomin brew(3)',180,[['Toadflax potion (unf)',1],['Crushed nest',1]],[['Saradomin brew(3)',1]]]],
+ fletching:[['Yew longbow (u)',75,[['Yew logs',1]],[['Yew longbow (u)',1]]],['Magic longbow (u)',91.5,[['Magic logs',1]],[['Magic longbow (u)',1]]],['String magic longbow',91.5,[['Magic longbow (u)',1],['Bow string',1]],[['Magic longbow',1]]]],
+ crafting:[["Green d'hide body",186,[['Green dragon leather',3]],[["Green d'hide body",1]]],["Black d'hide body",258,[['Black dragon leather',3]],[["Black d'hide body",1]]]],
+ magic:[['High Level Alchemy',65,[['Nature rune',1]],[]]],
+ firemaking:[['Yew logs',202.5,[['Yew logs',1]],[]],['Magic logs',303.8,[['Magic logs',1]],[]]],
+ construction:[['Oak larder',480,[['Oak plank',8]],[]],['Mahogany table',840,[['Mahogany plank',6]],[]]]
+};
+function costOf(ins,outs){let c=0,miss=[];for(const [n,q] of ins){const p=latest[idOf(n)]?.high;if(p)c+=p*q;else miss.push(n)}for(const [n,q] of outs){const id=idOf(n),p=latest[id]?.low;if(p)c-=(p-tax(p,id))*q;else miss.push(n)}return{c,miss}}
+function vCalc(){
+ const sk=S.calcSkill||'prayer',cx=S.calcXp!=null&&S.calcSkill===S.calcXpSkill?S.calcXp:(curXp(sk)??0),cl=lvlFor(cx),tl=Math.max(cl+1,Math.min(126,S.calcTarget||Math.min(99,cl+1))),left=Math.max(0,XP[tl]-cx),m=+S.mult||1;
+ const acts=[...(ACTS[sk]||[]),...S.customActs.filter(a=>a[4]===sk)];
+ return `<h2>Skill calculator</h2>
+ <div class="grid"><label class="sub">Skill<select id="cSk">${skillList().map(k=>`<option value="${k}" ${k===sk?'selected':''}>${esc(cap(k))}</option>`).join('')}</select></label>
+ <label class="sub">Current XP<input id="cXp" type="text" inputmode="decimal" value="${Math.round(cx)}"></label>
+ <label class="sub">Target level<input id="cTl" type="number" inputmode="numeric" value="${tl}"></label>
+ <label class="sub">XP multiplier<input id="cM" type="text" inputmode="decimal" value="${m}"></label></div>
+ <div class="grid" style="margin-top:8px"><div class="stat"><span>Level now</span><b>${cl}</b></div><div class="stat"><span>XP left to ${tl}</span><b class="gold">${fmt(left)}</b></div></div>
+ <p class="sub">Multiplier: e.g. 3.5 for bones on a gilded altar. Cost = parts at instant-buy minus product sold at instant-sell after tax (negative = profit).</p>
+ ${acts.length?`<table><thead><tr><th>Action</th><th class="n">XP</th><th class="n">Needed</th><th class="n">Cost each</th><th class="n">Total</th></tr></thead><tbody>${acts.map(a=>{const xp=a[1]*m,n=Math.ceil(left/xp),{c,miss}=costOf(a[2],a[3]);return `<tr><td>${esc(a[0])}${miss.length?' <span class="err">?</span>':''}</td><td class="n">${+xp.toFixed(1)}</td><td class="n">${fmt(n)}</td><td class="n ${cls(-c)}">${fmt(c)}</td><td class="n ${cls(-c)}">${short(c*n)}</td></tr>`}).join('')}</tbody></table>`:'<p class="sub">No preset actions for this skill. Add your own below.</p>'}
+ <details class="card"><summary><b>Add your own action</b></summary>
+ <input id="caN" placeholder="Name, e.g. Mahogany homes" style="margin:8px 0"><input id="caX" type="text" inputmode="decimal" placeholder="XP per action">
+ <textarea id="caI" rows="2" placeholder="Items used, one per line (e.g. 2 x Oak plank)" style="margin-top:8px"></textarea>
+ <textarea id="caO" rows="2" placeholder="Items made (optional)" style="margin-top:8px"></textarea>
+ <button class="btn" id="caAdd" style="margin-top:8px">Add to ${esc(cap(sk))}</button></details>
+ <p class="sub">Preset XP values are standard base rates. Check the OSRS Wiki if something looks off.</p>`;
+}
+const parseLines=t=>t.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(\d+)\s*x?\s+(.+)$/i);return m?[m[2].trim(),+m[1]]:[x,1]});
+
+/* ---------- XP goals ---------- */
+function vXpGoals(){
+ const wk=gains.week?.data?.skills;if(acc&&!gains.week)loadGains('week');
+ return `<h2>XP goals</h2>${acc?'':'<p class="sub">Load your account under Stats first.</p>'}
+ ${S.xpGoals.map((g,i)=>{const cx=curXp(g.skill)??0,need=Math.max(0,XP[g.level]-cx),days=Math.max(1,Math.ceil((new Date(g.date+'T23:59')-Date.now())/864e5)),perDay=need/days,rate=(wk?.[g.skill]?.experience?.gained||0)/7,ok=need===0||rate>=perDay,pc=Math.min(100,cx/XP[g.level]*100);
+  return `<div class="card"><div class="row"><b style="flex:1">${esc(cap(g.skill))} ${g.level}</b><span class="sub">by ${esc(g.date)}</span><button class="x" data-xgdel="${i}" aria-label="Delete">×</button></div><div class="bar"><i style="width:${pc}%"></i></div>
+  <div class="grid" style="margin-top:6px"><div class="stat"><span>XP left</span><b>${short(need)}</b></div><div class="stat"><span>Needed per day</span><b>${short(perDay)}</b></div><div class="stat"><span>Your rate (7d avg)</span><b class="${ok?'up':'down'}">${short(rate)}/day</b></div><div class="stat"><span>Status</span><b class="${ok?'up':'down'}">${need===0?'Done!':ok?'On track':'Behind'}</b></div></div></div>`}).join('')}
+ <div class="card row"><select id="xgS" style="flex:2">${skillList().map(k=>`<option value="${k}">${esc(cap(k))}</option>`).join('')}</select><input id="xgL" type="number" inputmode="numeric" placeholder="Level" style="flex:1"><input id="xgD" type="date" style="flex:2"><button class="btn" id="xgAdd">Add</button></div>`;
+}
+
+/* ---------- Flips ---------- */
+const H4=4*3600e3;
+function usedLimit(id){const a=(S.limits[id]||[]).filter(x=>Date.now()-x.t<H4);S.limits[id]=a;return{used:a.reduce((s,x)=>s+x.q,0),reset:a.length?a[0].t+H4:null}}
+function flips(cash,minV,n){
+ const r=[];
+ for(const id in latest){const m=map[id],l=latest[id];if(!m||!l.high||!l.low||vol(id)<minV)continue;
+  const mg=l.high-l.low-tax(l.high,id);if(mg<=0)continue;
+  const {used}=usedLimit(id),room=m.limit?m.limit-used:1e9,q=Math.max(0,Math.min(room,Math.floor(cash/l.low)));if(!q)continue;
+  r.push({id:+id,mg,q,p:mg*q,roi:mg/l.low*100,l})}
+ return r.sort((a,b)=>b.p-a.p).slice(0,n);
+}
+const hm=ms=>{const m=Math.max(0,Math.round(ms/6e4));return Math.floor(m/60)+'h '+(m%60)+'m'};
+function vFlips(){
+ const cash=S.flipCash??(+S.cash||0),minV=S.flipMinVol??200,rows=flips(cash,minV,40);
+ const active=Object.keys(S.limits).map(id=>({id,...usedLimit(id)})).filter(x=>x.used);
+ return `<h2>Best flips right now</h2>
+ <div class="grid"><label class="sub">Cash to flip with<input id="fCash" type="text" inputmode="decimal" value="${cash}"></label><label class="sub">Min. volume/h<input id="fVol" type="number" inputmode="numeric" value="${minV}"></label></div>
+ <p class="sub">Buy at the instant-sell price, sell at the instant-buy price. Profit is after GE tax, for as many as your cash and the 4h buy limit allow. Margins move fast. Check volume before buying.</p>
+ ${active.length?`<div class="card"><b>Buy limit timers</b>${active.map(a=>`<div class="row"><span style="flex:1">${esc(map[a.id]?.name)}</span><span class="sub">${fmt(a.used)}/${fmt(map[a.id]?.limit)} · resets in ${hm(a.reset-Date.now())}</span></div>`).join('')}</div>`:''}
+ ${rows.length?rows.map(f=>`<div class="card item" data-open="${f.id}"><img onerror="this.style.visibility='hidden'" src="${icon(f.id)}" alt=""><div><div class="name">${esc(map[f.id].name)}</div><div class="sub">Buy ${short(f.l.low)} → sell ${short(f.l.high)} · ${fmt(f.q)}× · ROI ${pct(f.roi)} · vol ${short(vol(f.id))}/h</div></div><div class="r"><div class="big up">${short(f.p)}</div><button class="btn alt sm" data-bought="${f.id}:${f.q}">Bought</button></div></div>`).join(''):'<p class="sub">Nothing matches. Add cash or lower the minimum volume.</p>'}`;
+}
+
+/* ---------- Collection log (TempleOSRS) ---------- */
+async function loadClog(){
+ if(!S.rsn){clogErr='Set your username under Stats first.';render();return}
+ clogBusy=true;clogErr='';render();
+ try{const r=await fetch('https://templeosrs.com/api/collection-log/player_collection_log.php?player='+encodeURIComponent(S.rsn.trim())+'&categories=all&includenames=1&includemissingitems=1&dateformat=unix');
+  if(!r.ok)throw Error('HTTP '+r.status);const o=await r.json();
+  if(!o.data||o.error||o.data.error)throw Error((o.error&&(o.error.message||o.error))||o.data?.error||'No data');
+  clog={t:Date.now(),d:o.data};try{localStorage.setItem('osrs-clog',JSON.stringify(clog))}catch(e){}
+ }catch(e){clogErr=String(e.message||e)}
+ clogBusy=false;render();
+}
+function vClog(){
+ const d=clog?.d,cats=d?.items&&!Array.isArray(d.items)?Object.entries(d.items).filter(([,v])=>Array.isArray(v)):[];
+ const has=it=>(+it.count||0)>0;
+ const recent=cats.flatMap(([c,v])=>v.filter(it=>has(it)&&it.date).map(it=>({...it,c}))).sort((a,b)=>+b.date-+a.date);
+ const seen=new Set(),rec=recent.filter(it=>!seen.has(it.id)&&seen.add(it.id)).slice(0,10);
+ const q=(S.clogQ||'').toLowerCase();
+ const list=cats.map(([c,v])=>({c,n:v.filter(has).length,t:v.length})).filter(x=>!q||x.c.replace(/_/g,' ').includes(q)).sort((a,b)=>b.n/b.t-a.n/a.t);
+ const dt=x=>{const n=+x;return n?new Date(n<1e12?n*1e3:n).toLocaleDateString():esc(x)};
+ return `<h2>Collection log</h2>
+ <div class="row"><button class="btn" id="clGo">${clog?'Refresh':'Load'}</button><span class="sub" style="flex:1">${clog?'Fetched '+new Date(clog.t).toLocaleString([], {dateStyle:'short',timeStyle:'short'}):''}</span></div>
+ ${clogBusy?'<p class="sub">Loading…</p>':''}${clogErr?`<p class="sub err">${esc(clogErr)}</p><p class="sub">Your log must be synced to TempleOSRS first (see below).</p>`:''}
+ ${d?`<div class="grid" style="margin-top:10px"><div class="stat"><span>Items</span><b class="gold">${fmt(d.total_collections_finished)} / ${fmt(d.total_collections_available)}</b></div><div class="stat"><span>Categories done</span><b>${fmt(d.total_categories_finished)} / ${fmt(d.total_categories_available)}</b></div><div class="stat"><span>Hiscores rank</span><b>${d.collections_hiscores_rank?fmt(d.collections_hiscores_rank):'–'}</b></div><div class="stat"><span>Last synced</span><b style="font-size:14px">${d.last_checked?dt(d.last_checked):'–'}</b></div></div>
+ ${d.total_collections_available?`<div class="bar" style="margin-top:8px"><i style="width:${d.total_collections_finished/d.total_collections_available*100}%"></i></div>`:''}
+ ${rec.length?`<h2>Latest drops</h2>${rec.map(it=>`<div class="row card" style="padding:8px 12px"><img onerror="this.style.visibility='hidden'" src="${icon(it.id)}" alt="" style="width:28px"><span style="flex:1">${esc(it.name||map[it.id]?.name||it.id)}</span><span class="sub">${dt(it.date)}</span></div>`).join('')}`:''}
+ <h2>Categories</h2><input id="clQ" placeholder="Filter categories…" value="${esc(S.clogQ||'')}">
+ ${list.map(x=>`<div class="card" style="padding:8px 12px"><div class="row"><span style="flex:1">${esc(cap(x.c))}</span><span class="sub ${x.n===x.t?'up':''}">${x.n}/${x.t}</span></div><div class="bar"><i style="width:${x.t?x.n/x.t*100:0}%"></i></div></div>`).join('')}`:''}
+ <details class="card" ${clog?'':'open'}><summary><b>How to sync your log</b></summary><ol class="sub">
+ <li>Install the <b>TempleOSRS</b> plugin from the RuneLite Plugin Hub.</li><li>Log in and open your collection log in-game, so the plugin can read it.</li><li>Come back here and tap Load.</li></ol>
+ <p class="sub">Data from the TempleOSRS public API (templeosrs.com).</p></details>`;
+}
+
+/* ---------- Quests (manual checklist, list from the OSRS Wiki) ---------- */
+async function loadQuests(force){
+ let c;try{c=JSON.parse(localStorage.getItem('osrs-quests'))}catch(e){}
+ if(c&&!force&&Date.now()-c.t<7*864e5){quests=c.d;return}
+ try{let out=[],cont='';do{const r=await fetch('https://oldschool.runescape.wiki/api.php?action=query&list=categorymembers&cmtitle=Category:Quests&cmtype=page&cmlimit=500&format=json&origin=*'+cont);const o=await r.json();out=out.concat(o.query.categorymembers.map(m=>m.title));cont=o.continue?'&cmcontinue='+encodeURIComponent(o.continue.cmcontinue):''}while(cont);
+  quests=out.filter(t=>!t.includes('/')&&!/^Quests?\b/i.test(t)).sort();localStorage.setItem('osrs-quests',JSON.stringify({t:Date.now(),d:quests}))
+ }catch(e){quests=c?.d||[];if(!quests.length)toast('Could not load quest list')}
+ if(tab==='account')render();
+}
+function vQuests(){
+ if(!quests){loadQuests();return'<h2>Quests</h2><p class="sub">Loading quest list…</p>'}
+ const done=quests.filter(t=>S.quests[t]).length,q=(S.qQ||'').toLowerCase(),show=S.qShow||'all';
+ const list=quests.filter(t=>(!q||t.toLowerCase().includes(q))&&(show==='all'||(show==='done')===!!S.quests[t]));
+ return `<h2>Quests</h2>
+ <div class="grid"><div class="stat"><span>Completed</span><b class="gold">${done} / ${quests.length}</b></div><div class="stat"><span>Left</span><b>${quests.length-done}</b></div></div>
+ <div class="bar" style="margin:8px 0"><i style="width:${quests.length?done/quests.length*100:0}%"></i></div>
+ <input id="qQ" placeholder="Search quests…" value="${esc(S.qQ||'')}">
+ <div class="chips">${['all','todo','done'].map(k=>`<button class="chip ${k===show?'on':''}" data-qshow="${k}">${{all:'All',todo:'To do',done:'Done'}[k]}</button>`).join('')}</div>
+ ${list.map(t=>`<label class="card row" style="padding:8px 12px;margin:6px 0;cursor:pointer"><input type="checkbox" data-quest="${esc(t)}" ${S.quests[t]?'checked':''} style="width:22px;height:22px"><span style="flex:1">${esc(t)}</span><a class="sub" href="https://oldschool.runescape.wiki/w/${encodeURIComponent(t.replace(/ /g,'_'))}" target="_blank" rel="noopener">Wiki</a></label>`).join('')}
+ <p class="sub">Tick quests as you finish them. There is no public API for quest progress (the OSRS Wiki's WikiSync data is only for the wiki's own use), so this is a manual list. Quest names come from the OSRS Wiki. <button class="btn alt sm" id="qRe">Reload list</button></p>`;
+}
+
+/* ---------- Home ---------- */
+function vHome(){
+ const total=bankVal(),h=S.bankHist,prev=h.length>1?h[h.length-2].v:null;
+ if(acc&&!gains.day)loadGains('day');
+ const gd=gains.day?.data?.skills,xpToday=gd?.overall?.experience?.gained;
+ const top=Object.entries(gd||{}).filter(([k,v])=>k!=='overall'&&v.experience?.gained>0).sort((a,b)=>b[1].experience.gained-a[1].experience.gained).slice(0,3);
+ const fired=S.alerts.filter(a=>a.fired),fl=flips(S.flipCash??(+S.cash||0),S.flipMinVol??200,3);
+ return `<h2>${acc?esc(acc.displayName||acc.username):'Overview'}</h2>
+ <div class="grid">
+  <div class="stat" data-go="bank:items"><span>Bank value</span><b class="gold">${short(total)}</b><span class="${cls(total-prev)}">${prev?(total-prev>0?'+':'')+short(total-prev)+' since last day':'&nbsp;'}</span></div>
+  <div class="stat" data-go="account:stats"><span>XP today</span><b class="up">${xpToday!=null?short(xpToday):'–'}</b><span>${top.map(([k,v])=>esc(cap(k))+' +'+short(v.experience.gained)).join(', ')||(acc?'&nbsp;':'Set username in Account')}</span></div>
+  <div class="stat" data-go="account:clog"><span>Collection log</span><b>${clog?fmt(clog.d.total_collections_finished)+' / '+fmt(clog.d.total_collections_available):'–'}</b></div>
+  <div class="stat" data-go="account:quests"><span>Quests done</span><b>${quests?quests.filter(t=>S.quests[t]).length+' / '+quests.length:Object.values(S.quests).filter(Boolean).length||'–'}</b></div>
+ </div>
+ ${moversBank()}
+ ${fired.length?`<h2>Triggered alerts</h2>${fired.map(a=>itemRow(a.id,[`<b>${fmt(latest[a.id]?.[a.dir==='above'?'high':'low'])}</b>`,`${a.dir} ${fmt(a.price)}`])).join('')}`:''}
+ <h2>Top flips for your cash</h2>
+ ${fl.length?fl.map(f=>itemRow(f.id,[`<div class="big up">${short(f.p)}</div>`,`${fmt(f.q)}× · buy ${short(f.l.low)} → ${short(f.l.high)}`])).join(''):'<p class="sub">Add coins in Bank to see flips you can afford.</p>'}
+ <div class="row" style="margin-top:12px"><button class="btn alt sm" data-go="market:flips">All flips</button><button class="btn alt sm" data-go="market:calc">Skill calc</button><button class="btn alt sm" data-go="account:xpgoals">XP goals</button></div>`;
 }
 function recipeCalc(r){
  const out=idOf(r.out);let cost=0,miss=[];
@@ -287,8 +458,8 @@ function recipeCalc(r){
  return{out,cost,net,profit:net!=null?net-cost:null,miss};
 }
 function vRecipes(){
- return `<h2>Recipes & sets</h2><p class="sub">Buy parts at instant-buy price, sell product at instant-sell price minus GE tax.</p>
- ${S.recipes.map((r,i)=>{const c=recipeCalc(r);return `<div class="card"><div class="item" data-open="${c.out||''}" style="grid-template-columns:36px minmax(0,1fr) auto"><img onerror="this.style.visibility='hidden'" src="${icon(c.out)}" alt=""><div><div class="name">${esc(r.name)}</div><div class="sub">${r.inputs.map(([n,q])=>esc(q>1?q+'× '+n:n)).join(' + ')}</div></div><div class="r"><div class="big ${cls(c.profit)}">${short(c.profit)}</div><div class="sub">cost ${short(c.cost)} · sell ${short(c.net)}</div></div></div>${c.miss.length?`<div class="sub err">Not found/no price: ${c.miss.map(esc).join(', ')}</div>`:''}<button class="btn alt sm" data-rdel="${i}" style="margin-top:6px">Remove</button></div>`}).join('')}
+ return `<h2>Recipes &amp; money making</h2><p class="sub">Buy parts at instant-buy price, sell product at instant-sell price minus GE tax. Enter how many you make per hour to get gp/hour (your own rate).</p>${(()=>{const r=S.recipes.map(r=>({r,c:recipeCalc(r)})).filter(x=>x.r.perHour&&x.c.profit!=null).sort((a,b)=>b.c.profit*b.r.perHour-a.c.profit*a.r.perHour);return r.length?`<div class="card"><b>Best gp/hour</b>${r.slice(0,5).map(x=>`<div class="row"><span style="flex:1">${esc(x.r.name)}</span><b class="${cls(x.c.profit)}">${short(x.c.profit*x.r.perHour)}/h</b></div>`).join('')}</div>`:''})()}
+ ${S.recipes.map((r,i)=>{const c=recipeCalc(r);return `<div class="card"><div class="item" data-open="${c.out||''}" style="grid-template-columns:36px minmax(0,1fr) auto"><img onerror="this.style.visibility='hidden'" src="${icon(c.out)}" alt=""><div><div class="name">${esc(r.name)}</div><div class="sub">${r.inputs.map(([n,q])=>esc(q>1?q+'× '+n:n)).join(' + ')}</div></div><div class="r"><div class="big ${cls(c.profit)}">${short(c.profit)}</div><div class="sub">cost ${short(c.cost)} · sell ${short(c.net)}</div></div></div><div class="row sub" style="margin-top:6px"><label class="row" style="flex:1">Made per hour <input data-rph="${i}" type="text" inputmode="decimal" value="${r.perHour||''}" placeholder="e.g. 2000" style="width:110px;padding:6px"></label>${r.perHour&&c.profit!=null?`<b class="${cls(c.profit)}">${short(c.profit*r.perHour)}/h</b>`:''}</div>${c.miss.length?`<div class="sub err">Not found/no price: ${c.miss.map(esc).join(', ')}</div>`:''}<button class="btn alt sm" data-rdel="${i}" style="margin-top:6px">Remove</button></div>`}).join('')}
  <div class="card"><b>Add recipe</b><input id="ro" placeholder="Product item name (exact)" style="margin:8px 0"><textarea id="ri" rows="3" placeholder="Parts, one per line, e.g.&#10;2 x Vial of water&#10;Ranarr weed"></textarea><button class="btn" id="radd" style="margin-top:8px">Add recipe</button></div>
  <button class="btn alt sm" id="rreset">Restore default recipes</button>`;
 }
@@ -300,7 +471,13 @@ function vAlch(){
  ${rows.slice(0,40).map(([id,pr,p])=>itemRow(id,[`<div class="big ${cls(pr)}">${short(pr)}</div><div class="sub">×${fmt(map[id].limit)} = ${short(pr*(map[id].limit||0))}</div>`,`Buy ${short(p)} · Alch ${short(map[id].highalch)} · Vol ${short(vol(id))}/h`])).join('')}`;
 }
 function vMore(){
- return `<h2>Alerts</h2>
+ const tp=num(S.qtP||''),tid=S.qtId,tg=num(S.qtG||''),ip=latest[tid]?.high;
+ return `<h2>Quick tools</h2>
+ <div class="card"><b>GE tax</b><input id="qtP" type="text" inputmode="decimal" placeholder="Sell price (e.g. 1.2m)" value="${esc(S.qtP||'')}" style="margin-top:8px">
+ ${tp?`<div class="grid" style="margin-top:8px"><div class="stat"><span>Tax</span><b class="down">${fmt(tax(tp))}</b></div><div class="stat"><span>You receive</span><b class="up">${fmt(tp-tax(tp))}</b></div></div>`:''}</div>
+ <div class="card"><b>How many can I buy?</b>${searchBox('qtS','Item…')}<input id="qtG" type="text" inputmode="decimal" placeholder="Your gp (e.g. 25m)" value="${esc(S.qtG||'')}" style="margin-top:8px">
+ ${tid&&tg&&ip?`<div class="grid" style="margin-top:8px"><div class="stat"><span>${esc(map[tid]?.name)} at ${short(ip)}</span><b class="gold">${fmt(Math.floor(tg/ip))}</b></div><div class="stat"><span>Buy limit (4h)</span><b>${fmt(map[tid]?.limit)}</b></div><div class="stat"><span>High alch value</span><b>${fmt(map[tid]?.highalch)}</b></div></div>`:''}</div>
+ <h2>Alerts</h2>
  ${S.alerts.length?S.alerts.map((a,i)=>`<div class="card row"><img onerror="this.style.visibility='hidden'" src="${icon(a.id)}" alt="" style="width:28px"><span style="flex:1">${esc(map[a.id]?.name)} ${a.dir} <b>${fmt(a.price)}</b>${a.fired?' <span class="gold">(triggered)</span>':''}</span><button class="x" data-adel="${i}" aria-label="Delete alert">×</button></div>`).join(''):'<p class="sub">No alerts. Open an item to add one.</p>'}
  <p class="sub">Alerts are checked every 60 s while the app is open.</p>
  <button class="btn alt" id="perm">Allow notifications</button>
@@ -314,9 +491,10 @@ function vMore(){
 function render(){
  nav();if(detail){renderDetail();}
  const a=document.activeElement?.id;
- $('#view').innerHTML={bank:vBank,account:vAccount,watch:vWatch,market:vMarket,port:vPort,more:vMore}[tab]();
+ $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,clog:vClog,quests:vQuests}[subOf('account')](),watch:vWatch,market:()=>subNav('market')+{flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,calc:vCalc}[subOf('market')](),more:vMore}[tab]();
  bindSearch('ws',id=>{if(!S.watch.some(w=>w.id===id)){S.watch.push({id,group:group==='All'?'':group});save();getTs(id,'1h')}render();});
  bindSearch('bkS',id=>{$('#bkS').dataset.id=id;$('#bkQ').focus()});
+ bindSearch('qtS',id=>{S.qtId=id;render()});
  bindSearch('ps',id=>{$('#ps').dataset.id=id;const l=latest[id];if(l?.high)$('#pp').value=l.high});
  bindSearch('gs',id=>{$('#gs').dataset.id=id;$('#gn').value=map[id].name;if(latest[id]?.high)$('#gt').value=latest[id].high});
  if(a&&['minV'].includes(a)){const e=$('#'+a);if(e){e.focus();const v=e.value;e.value='';e.value=v}}
@@ -395,7 +573,12 @@ document.addEventListener('click',async e=>{
  if(t.closest('.sugg input'))return;
  if(t.id==='close'||t.id==='sheet'){closeDetail();return}
  if(d('group')!=null){group=d('group');render();return}
- if(d('mk')){mk=d('mk');render();return}
+ if(d('sub')){const [t2,k]=d('sub').split(':');S.sub[t2]=k;save();render();return}
+ if(d('go')){const [t2,k]=d('go').split(':');tab=t2;S.sub[t2]=k;save();scrollTo(0,0);render();return}
+ if(d('bought')){const [bid,q]=d('bought').split(':').map(Number);(S.limits[bid]=S.limits[bid]||[]).push({t:Date.now(),q});S.port.push({id:bid,qty:q,price:latest[bid]?.low||0,t:Date.now()});save();toast('Logged in Trades · buy limit timer started');render();return}
+ if(d('sold')!=null){const i2=+d('sold'),v=num($(`[data-sellp="${i2}"]`).value||'')||latest[S.port[i2].id]?.high;if(!v){toast('Enter the sell price');return}S.port[i2].sold={price:v,t:Date.now()};save();render();return}
+ if(d('xgdel')!=null){S.xpGoals.splice(+d('xgdel'),1);save();render();return}
+ if(d('qshow')){S.qShow=d('qshow');render();return}
  if(d('gp')){S.gp=d('gp');save();loadGains();render();return}
  if(d('bkdel')){S.bank=S.bank.filter(b=>b.id!==+d('bkdel'));save();snap();render();return}
  if(d('mdir')){moverDir=d('mdir');render();return}
@@ -409,6 +592,10 @@ document.addEventListener('click',async e=>{
  if(id==='padd'){const pid=+$('#ps').dataset.id||idOf($('#ps').value),q=+$('#pq').value,p=+$('#pp').value;if(!pid||!q||!p){toast('Pick an item, quantity and price');return}S.port.push({id:pid,qty:q,price:p,t:Date.now()});save();render();return}
  if(id==='bkAdd'){const bid=+$('#bkS').dataset.id||idOf($('#bkS').value),q=num($('#bkQ').value||'1');if(!bid||!q){toast('Pick an item and amount');return}bankAdd(bid,q);save();snap();render();return}
  if(id==='bkGo'){const {out,bad}=parseBank($('#bkTxt').value);if(!out.length){toast('Nothing recognised'+(bad.length?': '+bad.slice(0,3).join(', '):''));return}if($('#bkRep').checked)S.bank=[];for(const [i2,q] of out)bankAdd(i2,q);save();snap();render();toast(`Imported ${out.length} lines`+(bad.length?` · not recognised: ${bad.slice(0,5).join(', ')}${bad.length>5?'…':''}`:''));return}
+ if(id==='clGo'){loadClog();return}
+ if(id==='qRe'){quests=null;loadQuests(true);return}
+ if(id==='xgAdd'){const lv=+$('#xgL').value,dt=$('#xgD').value;if(!(lv>1&&lv<=126)||!dt){toast('Enter level and date');return}S.xpGoals.push({skill:$('#xgS').value,level:lv,date:dt});save();render();return}
+ if(id==='caAdd'){const n=$('#caN').value.trim(),x=+$('#caX').value;if(!n||!x){toast('Enter name and XP');return}S.customActs.push([n,x,parseLines($('#caI').value),parseLines($('#caO').value),S.calcSkill||'prayer']);save();render();return}
  if(id==='accGo'||id==='accUpd'){S.rsn=$('#rsn').value.trim();save();acc=null;loadAcc(id==='accUpd');return}
  if(id==='gadd'){const n=$('#gn').value.trim(),tg=+$('#gt').value;if(!n||!tg){toast('Enter a name and target');return}S.goals.push({name:n,target:tg,id:+$('#gs').dataset.id||null});save();render();return}
  if(id==='radd'){const o=$('#ro').value.trim();if(!idOf(o)){toast('Product not found: check the exact item name');return}
@@ -427,6 +614,18 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',e=>{
  const id=e.target.id;
+ if(id==='cSk'){S.calcSkill=e.target.value;S.calcXp=null;S.calcTarget=null;save();render()}
+ if(id==='cXp'){S.calcXp=num(e.target.value)||0;S.calcXpSkill=S.calcSkill||'prayer';save();render()}
+ if(id==='cTl'){S.calcTarget=+e.target.value;save();render()}
+ if(id==='cM'){S.mult=parseFloat(e.target.value)||1;save();render()}
+ if(id==='fCash'){S.flipCash=num(e.target.value)||0;save();render()}
+ if(id==='fVol'){S.flipMinVol=+e.target.value||0;save();render()}
+ if(id==='qtP'){S.qtP=e.target.value;render()}
+ if(id==='qtG'){S.qtG=e.target.value;render()}
+ if(id==='clQ'){S.clogQ=e.target.value;render()}
+ if(id==='qQ'){S.qQ=e.target.value;render()}
+ if(e.target.dataset.quest){S.quests[e.target.dataset.quest]=e.target.checked;save();render()}
+ if(e.target.dataset.rph!=null){S.recipes[+e.target.dataset.rph].perHour=num(e.target.value)||0;save();render()}
  if(id==='minV'){S.minVol=+e.target.value||0;save();render()}
  if(id==='cash'){S.cash=num(e.target.value)||0;save();snap();render()}
  if(e.target.dataset.bkq){const q=num(e.target.value);if(q>0){bankAdd(+e.target.dataset.bkq,q,true);save();snap()}render()}
@@ -440,6 +639,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='rsn')
  try{await loadMap()}catch(e){$('#upd').innerHTML='<span class="err">Could not load items: '+esc(e.message)+'</span>';return}
  if(!S.init){const b=idOf('Old school bond');if(b)S.watch.push({id:b,group:''});S.init=1;save()}
  try{acc=JSON.parse(localStorage.getItem('osrs-acc'))}catch(e){}
+ try{clog=JSON.parse(localStorage.getItem('osrs-clog'))}catch(e){}
+ loadQuests();
  if(S.rsn)loadAcc(false);
  await refresh();setInterval(refresh,60000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
