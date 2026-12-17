@@ -77,7 +77,8 @@ td.n,th.n{text-align:right}
 {
 const API='https://prices.runescape.wiki/api/v1/osrs';
 const IMG='https://oldschool.runescape.wiki/images/';
-const KEY='osrs-pt-v1';
+const KEY='osrs-pt-v1',SK='osrs-sync',GH='https://api.github.com',FN='osrs-tracker-data.json';
+let SY={};try{SY=JSON.parse(localStorage.getItem(SK))||{}}catch(e){}
 const TAX_EXEMPT=new Set(['Old school bond']);
 const DEF_RECIPES=[
  {name:'Prayer potion(3)',out:'Prayer potion(3)',inputs:[['Ranarr potion (unf)',1],['Snape grass',1]]},
@@ -98,7 +99,38 @@ function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){re
 let S=Object.assign({watch:[],alerts:[],port:[],recipes:null,goals:[],groups:['Flips','Skilling','Gear'],cash:0,bank:[],bankHist:[],rsn:'',gp:'week',sub:{},limits:{},xpGoals:[],quests:{},customActs:[],mult:1,flipMinVol:200},load());
 S.sub=S.sub||{};S.limits=S.limits||{};S.xpGoals=S.xpGoals||[];S.quests=S.quests||{};S.customActs=S.customActs||[];
 if(!S.recipes)S.recipes=DEF_RECIPES;
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+let pushT,syncing=false;
+function save(auto){if(!auto){S.updated=Date.now();if(SY.gist){SY.dirty=true;saveSY();clearTimeout(pushT);pushT=setTimeout(syncPush,3000)}}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function saveSY(){try{localStorage.setItem(SK,JSON.stringify(SY))}catch(e){}}
+async function gh(path,opt={}){const r=await fetch(GH+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+SY.token,Accept:'application/vnd.github+json',...(opt.body?{'Content-Type':'application/json'}:{})}});if(r.status===401)throw Error('GitHub did not accept the token');if(r.status===404)throw Error('Sync file not found (or the token lacks Gist access)');if(!r.ok)throw Error('GitHub error '+r.status);return r.json()}
+async function remote(){const g=await gh('/gists/'+SY.gist);const f=g.files?.[FN];if(!f)return null;let c=f.content;if(f.truncated)c=await(await fetch(f.raw_url)).text();return JSON.parse(c)}
+function takeRemote(R){S=Object.assign(S,R);SY.seen=R.updated||0;SY.dirty=false;save(true)}
+async function syncPull(force){
+ if(!SY.gist||syncing)return;syncing=true;let changed=false;
+ try{const R=await remote();
+  if(R&&(force||(R.updated||0)>(SY.seen||0))){if(SY.dirty&&!force&&(S.updated||0)>(R.updated||0)){syncing=false;return syncPush()}takeRemote(R);changed=true}
+  else if(SY.dirty){syncing=false;return syncPush()}
+  SY.err='';SY.last=Date.now();
+ }catch(e){SY.err=e.message}
+ syncing=false;saveSY();if(changed||tab==='more')render();
+}
+async function syncPush(){
+ if(!SY.gist)return;if(syncing){clearTimeout(pushT);pushT=setTimeout(syncPush,3000);return}syncing=true;let changed=false;
+ try{const R=await remote();
+  if(R&&(R.updated||0)>(SY.seen||0)&&(R.updated||0)>(S.updated||0)){takeRemote(R);changed=true}
+  else{await gh('/gists/'+SY.gist,{method:'PATCH',body:JSON.stringify({files:{[FN]:{content:JSON.stringify(S)}}})});SY.seen=S.updated||0;SY.dirty=false}
+  SY.err='';SY.last=Date.now();
+ }catch(e){SY.err=e.message}
+ syncing=false;saveSY();if(changed||tab==='more')render();
+}
+async function syncConnect(token){
+ SY={token:token.trim()};
+ try{let g=null;for(let pg=1;pg<=10&&!g;pg++){const l=await gh('/gists?per_page=100&page='+pg);g=l.find(x=>x.files&&x.files[FN]);if(l.length<100)break}
+  if(g){SY.gist=g.id;saveSY();await syncPull(true);toast('Connected: data loaded from your other device')}
+  else{S.updated=S.updated||Date.now();save(true);const n=await gh('/gists',{method:'POST',body:JSON.stringify({description:'OSRS tracker sync (private)',public:false,files:{[FN]:{content:JSON.stringify(S)}}})});SY.gist=n.id;SY.seen=S.updated;SY.dirty=false;SY.last=Date.now();saveSY();toast('Connected: this device is now the source')}
+ }catch(e){SY={};saveSY();toast('Could not connect: '+e.message)}
+ render();
+}
 async function j(p){const r=await fetch(API+p);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
 const idOf=n=>byName[String(n).toLowerCase().trim()];
 const tax=(p,id)=>!p||p<50||TAX_EXEMPT.has(map[id]?.name)?0:Math.min(Math.floor(p*0.02),5e6);
@@ -119,7 +151,7 @@ async function refresh(){
   if(h.timestamp!==h1ts){h1ts=h.timestamp;try{h1old=(await j('/1h?timestamp='+(h1ts-86400))).data}catch(e){}}
   for(const w of S.watch)getTs(w.id,'1h');
   $('#upd').textContent='Updated '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-  snap();checkAlerts();if(!document.activeElement?.matches('#view input,#view textarea'))render();
+  snap();checkAlerts();syncPull();if(!document.activeElement?.matches('#view input,#view textarea'))render();
  }catch(e){$('#upd').innerHTML='<span class="err">Offline: '+esc(e.message)+'</span>'}
 }
 async function getTs(id,st){
@@ -144,7 +176,7 @@ function checkAlerts(){
   if(hit&&!a.fired){a.fired=true;ch=true;notify(`${map[a.id]?.name}: ${fmt(p)} gp (${a.dir} ${fmt(a.price)})`)}
   else if(!hit&&a.fired){a.fired=false;ch=true}
  }
- if(ch)save();
+ if(ch)save(true);
 }
 function notify(m){
  toast('🔔 '+m);
@@ -217,7 +249,7 @@ function vPort(){
 const WOM='https://api.wiseoldman.net/v2';
 const priceOf=id=>mid(latest[id]);
 function bankVal(){let v=0;for(const b of S.bank)v+=(priceOf(b.id)||0)*b.qty;return v+(+S.cash||0)}
-function snap(){if(!S.bank.length&&!S.cash)return;const d=new Date().toLocaleDateString('sv'),v=Math.round(bankVal()),h=S.bankHist,last=h[h.length-1];if(last&&last.d===d)last.v=v;else h.push({d,v});if(h.length>3000)h.shift();save()}
+function snap(){if(!S.bank.length&&!S.cash)return;const d=new Date().toLocaleDateString('sv'),v=Math.round(bankVal()),h=S.bankHist,last=h[h.length-1];if(last&&last.d===d)last.v=v;else h.push({d,v});if(h.length>3000)h.shift();save(true)}
 function bankAdd(id,q,replace){const b=S.bank.find(x=>x.id===id);if(b)b.qty=replace?q:b.qty+q;else S.bank.push({id,qty:q})}
 const num=p=>{const m=String(p).trim().toLowerCase().replace(/[\s,_]/g,'').match(/^(\d+(?:\.\d+)?)([kmb]?)$/);return m?Math.round(+m[1]*({k:1e3,m:1e6,b:1e9}[m[2]]||1)):null};
 function parseBank(t){
@@ -508,6 +540,16 @@ function vMore(){
  <h2>Groups</h2>
  <div class="chips">${S.groups.map((g,i)=>`<span class="chip">${esc(g)} <button class="x" style="min-width:24px;min-height:24px;font-size:16px" data-grdel="${i}" aria-label="Delete group">×</button></span>`).join('')}</div>
  <div class="row"><input id="grn" placeholder="New group name" style="flex:1"><button class="btn" id="gradd">Add</button></div>
+ <h2>Sync between devices</h2>
+ ${SY.gist?`<div class="card"><div class="row"><b style="flex:1" class="up">✓ Synced with GitHub</b><span class="sub">${SY.last?'Last sync '+new Date(SY.last).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):''}</span></div>
+ ${SY.err?`<p class="sub err">${esc(SY.err)}</p>`:''}<p class="sub">Your bank, trades, goals, watchlist and settings sync to a private Gist on your GitHub account. Changes sync a few seconds after you make them, and other devices pick them up within a minute.</p>
+ <div class="row"><button class="btn" id="syNow">Sync now</button><button class="btn alt" id="syOff">Disconnect this device</button></div></div>`
+ :`<div class="card"><p class="sub">Sync your data between iPhone and Mac through your GitHub account (free). You need a GitHub token that can only access Gists:</p>
+ <ol class="sub"><li>On github.com: profile picture → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li>
+ <li>Name it "OSRS tracker", pick an expiration, then under <b>Permissions</b> → <b>Account</b> add <b>Gists</b> with <b>Read and write</b>. Nothing else.</li>
+ <li>Generate it, copy it, paste it below and tap Connect. Do the same on your other device with the same token.</li></ol>
+ <p class="sub">The first device you connect becomes the source. Connecting another device replaces its data with the synced data. The token is stored only on this device.</p>
+ <div class="row"><input id="syTok" type="password" placeholder="GitHub token" autocomplete="off" style="flex:1"><button class="btn" id="syGo">Connect</button></div></div>`}
  <h2>Backup</h2>
  <div class="row"><button class="btn" id="bdl">Download backup</button><button class="btn alt" id="bcp">Copy backup</button><label class="btn alt">Import<input id="bim" type="file" accept=".json,application/json" hidden></label></div>
  <h2>About</h2><p class="sub">Prices from the OSRS Wiki real-time prices API (prices.runescape.wiki). "Buy" = instant-buy (high) price, "Sell" = instant-sell (low) price. GE tax: 2% (max 5M per item), items under 50 gp and Old school bonds exempt.</p>`;
@@ -597,8 +639,8 @@ document.addEventListener('click',async e=>{
  if(t.closest('.sugg input'))return;
  if(t.id==='close'||t.id==='sheet'){closeDetail();return}
  if(d('group')!=null){group=d('group');render();return}
- if(d('sub')){const [t2,k]=d('sub').split(':');S.sub[t2]=k;save();render();return}
- if(d('go')){const [t2,k]=d('go').split(':');tab=t2;S.sub[t2]=k;save();scrollTo(0,0);render();return}
+ if(d('sub')){const [t2,k]=d('sub').split(':');S.sub[t2]=k;save(true);render();return}
+ if(d('go')){const [t2,k]=d('go').split(':');tab=t2;S.sub[t2]=k;save(true);scrollTo(0,0);render();return}
  if(d('bought')){const [bid,q]=d('bought').split(':').map(Number);(S.limits[bid]=S.limits[bid]||[]).push({t:Date.now(),q});S.port.push({id:bid,qty:q,price:latest[bid]?.low||0,t:Date.now()});save();toast('Logged in Trades · buy limit timer started');render();return}
  if(d('sold')!=null){const i2=+d('sold'),v=num($(`[data-sellp="${i2}"]`).value||'')||latest[S.port[i2].id]?.high;if(!v){toast('Enter the sell price');return}S.port[i2].sold={price:v,t:Date.now()};save();render();return}
  if(d('xgdel')!=null){S.xpGoals.splice(+d('xgdel'),1);save();render();return}
@@ -618,6 +660,9 @@ document.addEventListener('click',async e=>{
  if(id==='bkUndo'){if(S.bankPrev){S.bank=S.bankPrev.bank;S.cash=S.bankPrev.cash;S.bankPrev=null;save();snap();render();toast('Import undone')}return}
  if(id==='bkGo'){importBank($('#bkTxt').value,$('#bkRep').checked);return}
  if(id==='clGo'){loadClog();return}
+ if(id==='syGo'){const t=$('#syTok').value.trim();if(!t){toast('Paste your token first');return}toast('Connecting…');syncConnect(t);return}
+ if(id==='syNow'){SY.dirty?syncPush():syncPull();toast('Syncing…');return}
+ if(id==='syOff'){SY={};saveSY();render();toast('This device no longer syncs');return}
  if(id==='xgAdd'){const lv=+$('#xgL').value,dt=$('#xgD').value;if(!(lv>1&&lv<=126)||!dt){toast('Enter level and date');return}S.xpGoals.push({skill:$('#xgS').value,level:lv,date:dt});save();render();return}
  if(id==='caAdd'){const n=$('#caN').value.trim(),x=+$('#caX').value;if(!n||!x){toast('Enter name and XP');return}S.customActs.push([n,x,parseLines($('#caI').value),parseLines($('#caO').value),S.calcSkill||'prayer']);save();render();return}
  if(id==='accGo'||id==='accUpd'){S.rsn=$('#rsn').value.trim();save();acc=null;loadAcc(id==='accUpd');return}
@@ -665,6 +710,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='rsn')
  try{clog=JSON.parse(localStorage.getItem('osrs-clog'))}catch(e){}
  try{petInfo=JSON.parse(localStorage.getItem('osrs-petinfo'))}catch(e){}
  if(S.rsn)loadAcc(false);
+ syncPull();
  await refresh();setInterval(refresh,60000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 })();
