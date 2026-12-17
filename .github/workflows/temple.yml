@@ -1,0 +1,47 @@
+name: Update TempleOSRS data
+
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: temple-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch collection log and pet times
+        run: |
+          RSN=$(head -n1 data/rsn.txt 2>/dev/null | tr -d '\r' | xargs || true)
+          if [ -z "$RSN" ]; then echo "No username in data/rsn.txt - nothing to do."; exit 0; fi
+          ENC=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$RSN")
+          curl -fsS --retry 3 -A "osrs-tracker (GitHub Actions)" \
+            "https://templeosrs.com/api/collection-log/player_collection_log.php?player=$ENC&categories=all&includenames=1&includemissingitems=1&dateformat=unix" -o /tmp/clog.json
+          curl -fsS --retry 3 -A "osrs-tracker (GitHub Actions)" \
+            "https://templeosrs.com/api/pets/hours.php" -o /tmp/hours.json
+          python3 - <<'PY'
+          import json, sys
+          c = json.load(open('/tmp/clog.json'))
+          if 'data' not in c:
+              sys.exit('TempleOSRS returned no data: %s' % json.dumps(c)[:300])
+          json.dump(c, open('data/clog.json', 'w'), separators=(',', ':'))
+          h = json.load(open('/tmp/hours.json'))
+          json.dump(h, open('data/pet-hours.json', 'w'), separators=(',', ':'))
+          PY
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git commit -m "Update TempleOSRS data"
+          git push

@@ -85,7 +85,7 @@ const DEF_RECIPES=[
  {name:'Saradomin brew(3)',out:'Saradomin brew(3)',inputs:[['Toadflax potion (unf)',1],['Crushed nest',1]]},
  {name:"Dharok's armour set",out:"Dharok's armour set",inputs:[["Dharok's helm",1],["Dharok's platebody",1],["Dharok's platelegs",1],["Dharok's greataxe",1]]}
 ];
-let map={},byName={},latest={},h1={},h1old={},h1ts=0,ts={},tab='home',clog=null,clogErr='',clogBusy=false,pets=null,petInfo=null,petErr='',petBusy=false,acc=null,accErr='',accBusy=false,gains={},group='All',moverDir='up',detail=null,step='1h';
+let map={},byName={},latest={},h1={},h1old={},h1ts=0,ts={},tab='home',clog=null,clogErr='',clogBusy=false,petInfo=null,acc=null,accErr='',accBusy=false,gains={},group='All',moverDir='up',detail=null,step='1h';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>n==null||isNaN(n)?'–':Math.round(n).toLocaleString('en-US');
@@ -378,12 +378,13 @@ function vFlips(){
 
 /* ---------- Collection log (TempleOSRS) ---------- */
 async function loadClog(){
- if(!S.rsn){clogErr='Set your username under Stats first.';render();return}
  clogBusy=true;clogErr='';render();
- try{const r=await fetch('https://templeosrs.com/api/collection-log/player_collection_log.php?player='+encodeURIComponent(S.rsn.trim())+'&categories=all&includenames=1&includemissingitems=1&dateformat=unix');
+ try{const r=await fetch('data/clog.json?'+Date.now(),{cache:'no-store'});
+  if(r.status===404)throw Error('No collection log data yet. It is fetched from TempleOSRS by your GitHub repo every 3 hours (see "How to sync your log").');
   if(!r.ok)throw Error('HTTP '+r.status);const o=await r.json();
-  if(!o.data||o.error||o.data.error)throw Error((o.error&&(o.error.message||o.error))||o.data?.error||'No data');
+  if(!o.data)throw Error('No data');
   clog={t:Date.now(),d:o.data};try{localStorage.setItem('osrs-clog',JSON.stringify(clog))}catch(e){}
+  if(!petInfo){const h=await fetch('data/pet-hours.json?'+Date.now(),{cache:'no-store'});if(h.ok){petInfo={t:Date.now(),d:await h.json()};try{localStorage.setItem('osrs-petinfo',JSON.stringify(petInfo))}catch(e){}}}
  }catch(e){clogErr=String(e.message||e)}
  clogBusy=false;render();
 }
@@ -396,49 +397,37 @@ function vClog(){
  const list=cats.map(([c,v])=>({c,n:v.filter(has).length,t:v.length})).filter(x=>!q||x.c.replace(/_/g,' ').includes(q)).sort((a,b)=>b.n/b.t-a.n/a.t);
  const dt=x=>{const n=+x;return n?new Date(n<1e12?n*1e3:n).toLocaleDateString():esc(x)};
  return `<h2>Collection log</h2>
- <div class="row"><button class="btn" id="clGo">${clog?'Refresh':'Load'}</button><span class="sub" style="flex:1">${clog?'Fetched '+new Date(clog.t).toLocaleString([], {dateStyle:'short',timeStyle:'short'}):''}</span></div>
- ${clogBusy?'<p class="sub">Loading…</p>':''}${clogErr?`<p class="sub err">${esc(clogErr)}</p><p class="sub">Your log must be synced to TempleOSRS first (see below).</p>`:''}
+ ${petBox()}
  ${d?`<div class="grid" style="margin-top:10px"><div class="stat"><span>Items</span><b class="gold">${fmt(d.total_collections_finished)} / ${fmt(d.total_collections_available)}</b></div><div class="stat"><span>Categories done</span><b>${fmt(d.total_categories_finished)} / ${fmt(d.total_categories_available)}</b></div><div class="stat"><span>Hiscores rank</span><b>${d.collections_hiscores_rank?fmt(d.collections_hiscores_rank):'–'}</b></div><div class="stat"><span>Last synced</span><b style="font-size:14px">${d.last_checked?dt(d.last_checked):'–'}</b></div></div>
  ${d.total_collections_available?`<div class="bar" style="margin-top:8px"><i style="width:${d.total_collections_finished/d.total_collections_available*100}%"></i></div>`:''}
  ${rec.length?`<h2>Latest drops</h2>${rec.map(it=>`<div class="row card" style="padding:8px 12px"><img onerror="this.style.visibility='hidden'" src="${icon(it.id)}" alt="" style="width:28px"><span style="flex:1">${esc(it.name||map[it.id]?.name||it.id)}</span><span class="sub">${dt(it.date)}</span></div>`).join('')}`:''}
  <h2>Categories</h2><input id="clQ" placeholder="Filter categories…" value="${esc(S.clogQ||'')}">
  ${list.map(x=>`<div class="card" style="padding:8px 12px"><div class="row"><span style="flex:1">${esc(cap(x.c))}</span><span class="sub ${x.n===x.t?'up':''}">${x.n}/${x.t}</span></div><div class="bar"><i style="width:${x.t?x.n/x.t*100:0}%"></i></div></div>`).join('')}`:''}
  <details class="card" ${clog?'':'open'}><summary><b>How to sync your log</b></summary><ol class="sub">
- <li>Install the <b>TempleOSRS</b> plugin from the RuneLite Plugin Hub.</li><li>Log in and open your collection log in-game, so the plugin can read it.</li><li>Come back here and tap Load.</li></ol>
- <p class="sub">Data from the TempleOSRS public API (templeosrs.com).</p></details>`;
+ <li>In RuneLite, open the <b>TempleOSRS</b> plugin settings and turn on <b>Collection Log Update Button</b> (and <b>Automatically sync Collection Log</b> if you like).</li>
+ <li>In-game, open your collection log and click the TempleOSRS button to sync.</li>
+ <li>Your GitHub repo copies the data from TempleOSRS every 3 hours. To get it now: GitHub app → your repo → Actions → <b>Update TempleOSRS data</b> → Run workflow.</li>
+ <li>Wait a minute or two, then tap Refresh here.</li></ol>
+ <p class="sub">TempleOSRS doesn't let other websites read its data directly, so your repo fetches it for the app. Data from the TempleOSRS public API (templeosrs.com).</p></details>`;
 }
 
-/* ---------- Pets (TempleOSRS) ---------- */
-const T='https://templeosrs.com/api';
-async function loadPets(){
- if(!S.rsn){petErr='Set your username under Stats first.';render();return}
- petBusy=true;petErr='';render();
- try{
-  if(!petInfo||Date.now()-petInfo.t>7*864e5){const r=await fetch(T+'/pets/hours.php');if(!r.ok)throw Error('HTTP '+r.status);const o=await r.json();petInfo={t:Date.now(),d:o.data||o};localStorage.setItem('osrs-petinfo',JSON.stringify(petInfo))}
-  const r=await fetch(T+'/pets/pet_count.php?player='+encodeURIComponent(S.rsn.trim()));if(!r.ok)throw Error('HTTP '+r.status);
-  const o=await r.json(),d=Array.isArray(o.data)?o.data[0]:o.data;
-  if(!d||!d.pets)throw Error(o.error?.message||o.error||'No pet data for this player');
-  pets={t:Date.now(),d};localStorage.setItem('osrs-pets',JSON.stringify(pets));
- }catch(e){petErr=String(e.message||e)}
- petBusy=false;render();
-}
+/* ---------- Pets (from the collection log) ---------- */
 const norm=x=>String(x).toLowerCase().replace(/[^a-z0-9]/g,'');
-const rate=v=>{if(v==null)return null;const m=String(v).match(/1\s*\/\s*([\d.,]+)/);if(m)return 1/parseFloat(m[1].replace(/,/g,''));const n=parseFloat(v);return n>0?(n<1?n:1/n):null};
 function petRows(){
- if(!pets?.d?.pets)return[];
+ const a=clog?.d?.items?.all_pets;if(!Array.isArray(a))return[];
  const info={};for(const [k,v] of Object.entries(petInfo?.d||{}))if(v&&typeof v==='object'){info[norm(k)]=v;if(v.pet_name)info[norm(v.pet_name)]=v}
- return Object.entries(pets.d.pets).map(([k,has])=>{const i=info[norm(k)]||{};return{key:k,name:i.pet_name||cap(k),has:!!+has,hours:parseFloat(i.pet_hours)||null,kph:parseFloat(i.kills_per_hour)||null,p:rate(i.drop_rate),rateTxt:i.drop_rate}});
+ return a.map(it=>{const i=info[norm(it.name)]||{},dr=parseFloat(i.drop_rate);return{id:it.id,name:it.name||map[it.id]?.name||String(it.id),has:(+it.count||0)>0,date:it.date,hours:parseFloat(i.pet_hours)||null,kph:parseFloat(i.kills_per_hour)||null,rateTxt:dr>0?'1/'+fmt(dr):null}});
 }
 function petNext(){return petRows().filter(r=>!r.has&&r.hours).sort((a,b)=>a.hours-b.hours)[0]}
-const petBox=()=>`<div class="row"><button class="btn" id="ptGo">${pets?'Refresh':'Load'}</button><span class="sub" style="flex:1">${pets?'Fetched '+new Date(pets.t).toLocaleString([], {dateStyle:'short',timeStyle:'short'}):''}</span></div>
- ${petBusy?'<p class="sub">Loading…</p>':''}${petErr?`<p class="sub err">${esc(petErr)}</p>`:''}`;
-const petHelp=`<details class="card"><summary><b>How your pets are found</b></summary><p class="sub">Pets come from TempleOSRS. Sync your collection log with the TempleOSRS RuneLite plugin (see Collection log), then tap Refresh. Pet times are TempleOSRS averages using the most efficient method.</p></details>`;
+const petBox=()=>`<div class="row"><button class="btn" id="clGo">${clog?'Refresh':'Load'}</button><span class="sub" style="flex:1">${clog?.d?.last_checked?'Synced to TempleOSRS '+new Date(clog.d.last_checked*1e3).toLocaleString([], {dateStyle:'short',timeStyle:'short'}):''}</span></div>
+ ${clogBusy?'<p class="sub">Loading…</p>':''}${clogErr?`<p class="sub err">${esc(clogErr)}</p>`:''}`;
+const petHelp=`<p class="sub">Pets come from your collection log on TempleOSRS (see Collection log for how it syncs). Pet times are TempleOSRS averages using the most efficient method.</p>`;
 function vPets(){
  const rows=petRows(),have=rows.filter(r=>r.has);
  return `<h2>My pets</h2>${petBox()}
- ${pets?`<div class="grid" style="margin-top:10px"><div class="stat"><span>Pets</span><b class="gold">${have.length} / ${rows.length}</b></div><div class="stat"><span>Pet rank</span><b>${pets.d.rank?fmt(pets.d.rank):'–'}</b></div><div class="stat"><span>Est. hours for your pets</span><b>${pets.d.pet_hours?fmt(pets.d.pet_hours):'–'}</b></div></div>
- <div class="bar" style="margin:8px 0"><i style="width:${rows.length?have.length/rows.length*100:0}%"></i></div>
- <div class="grid">${rows.sort((a,b)=>b.has-a.has||a.name.localeCompare(b.name)).map(r=>`<div class="stat" style="${r.has?'':'opacity:.45'}"><b style="font-size:15px">${esc(r.name)}</b><span>${r.has?'<span class="up">✓ Owned</span>':'Missing'}</span></div>`).join('')}</div>`:'<p class="sub">Tap Load to see your pets.</p>'}
+ ${rows.length?`<div class="grid" style="margin-top:10px"><div class="stat"><span>Pets</span><b class="gold">${have.length} / ${rows.length}</b></div><div class="stat"><span>Latest pet</span><b style="font-size:15px">${esc([...have].sort((a,b)=>(b.date||0)-(a.date||0))[0]?.name||'–')}</b></div></div>
+ <div class="bar" style="margin:8px 0"><i style="width:${have.length/rows.length*100}%"></i></div>
+ <div class="grid">${rows.sort((a,b)=>b.has-a.has||a.name.localeCompare(b.name)).map(r=>`<div class="stat" style="${r.has?'':'opacity:.45'}"><div class="row" style="gap:6px;flex-wrap:nowrap"><img onerror="this.style.visibility='hidden'" src="${icon(r.id)}" alt="" style="width:28px;height:28px;object-fit:contain"><b style="font-size:15px">${esc(r.name)}</b></div><span>${r.has?'<span class="up">✓ Owned</span>'+(r.date?' · '+new Date(r.date*1e3).toLocaleDateString():''):'Missing'}</span></div>`).join('')}</div>`:(clog?'<p class="sub">No pet data in your collection log yet.</p>':'<p class="sub">Tap Load to see your pets.</p>')}
  ${petHelp}`;
 }
 function vNextPet(){
@@ -447,9 +436,9 @@ function vNextPet(){
  return `<h2>Easiest next pet</h2>${petBox()}
  <p class="sub">Missing pets sorted by average hours to get them (TempleOSRS, most efficient method). Chance = how likely you get it within the hours you set.</p>
  <label class="sub">Hours I'll play for it<input id="npH" type="text" inputmode="decimal" value="${h}"></label>
- ${pets?(rows.length?rows.slice(0,40).map((r,i)=>`<div class="card"><div class="row"><b style="flex:1">${i+1}. ${esc(r.name)}</b><b class="gold">${fmt(r.hours)} h</b></div>
- <div class="sub">${r.rateTxt?'Drop rate '+esc(r.rateTxt)+' · ':''}${r.kph?fmt(r.kph)+' kills/actions per hour · ':''}${pct(chance(r)*100).replace('+','')} chance in ${h} h</div>
- <div class="bar" style="margin-top:6px"><i style="width:${chance(r)*100}%"></i></div></div>`).join(''):'<p class="sub">No missing pets with time data. Nice!</p>'):'<p class="sub">Tap Load to calculate.</p>'}
+ ${clog?(rows.length?rows.slice(0,40).map((r,i)=>`<div class="card"><div class="row"><b style="flex:1">${i+1}. ${esc(r.name)}</b><b class="gold">${fmt(r.hours)} h</b></div>
+ <div class="sub">${r.rateTxt?'Drop rate '+esc(r.rateTxt)+' · ':''}${r.kph?fmt(r.kph)+' kills/actions per hour · ':''}${(chance(r)*100).toFixed(1)}% chance in ${h} h</div>
+ <div class="bar" style="margin-top:6px"><i style="width:${chance(r)*100}%"></i></div></div>`).join(''):'<p class="sub">No missing pets with time data.</p>'):'<p class="sub">Tap Load to calculate.</p>'}
  ${petHelp}`;
 }
 /* ---------- Home ---------- */
@@ -464,7 +453,7 @@ function vHome(){
   <div class="stat" data-go="bank:items"><span>Bank value</span><b class="gold">${short(total)}</b><span class="${cls(total-prev)}">${prev?(total-prev>0?'+':'')+short(total-prev)+' since last day':'&nbsp;'}</span></div>
   <div class="stat" data-go="account:stats"><span>XP today</span><b class="up">${xpToday!=null?short(xpToday):'–'}</b><span>${top.map(([k,v])=>esc(cap(k))+' +'+short(v.experience.gained)).join(', ')||(acc?'&nbsp;':'Set username in Account')}</span></div>
   <div class="stat" data-go="account:clog"><span>Collection log</span><b>${clog?fmt(clog.d.total_collections_finished)+' / '+fmt(clog.d.total_collections_available):'–'}</b></div>
-  <div class="stat" data-go="account:pets"><span>Pets</span><b>${pets?fmt(pets.d.pet_count):'–'}</b><span>${petNext()?'Next: '+esc(petNext().name):'&nbsp;'}</span></div>
+  <div class="stat" data-go="account:pets"><span>Pets</span><b>${petRows().length?petRows().filter(r=>r.has).length+' / '+petRows().length:'–'}</b><span>${petNext()?'Next: '+esc(petNext().name):'&nbsp;'}</span></div>
  </div>
  ${moversBank()}
  ${fired.length?`<h2>Triggered alerts</h2>${fired.map(a=>itemRow(a.id,[`<b>${fmt(latest[a.id]?.[a.dir==='above'?'high':'low'])}</b>`,`${a.dir} ${fmt(a.price)}`])).join('')}`:''}
@@ -614,7 +603,6 @@ document.addEventListener('click',async e=>{
  if(id==='bkAdd'){const bid=+$('#bkS').dataset.id||idOf($('#bkS').value),q=num($('#bkQ').value||'1');if(!bid||!q){toast('Pick an item and amount');return}bankAdd(bid,q);save();snap();render();return}
  if(id==='bkGo'){const {out,bad}=parseBank($('#bkTxt').value);if(!out.length){toast('Nothing recognised'+(bad.length?': '+bad.slice(0,3).join(', '):''));return}if($('#bkRep').checked)S.bank=[];for(const [i2,q] of out)bankAdd(i2,q);save();snap();render();toast(`Imported ${out.length} lines`+(bad.length?` · not recognised: ${bad.slice(0,5).join(', ')}${bad.length>5?'…':''}`:''));return}
  if(id==='clGo'){loadClog();return}
- if(id==='ptGo'){loadPets();return}
  if(id==='xgAdd'){const lv=+$('#xgL').value,dt=$('#xgD').value;if(!(lv>1&&lv<=126)||!dt){toast('Enter level and date');return}S.xpGoals.push({skill:$('#xgS').value,level:lv,date:dt});save();render();return}
  if(id==='caAdd'){const n=$('#caN').value.trim(),x=+$('#caX').value;if(!n||!x){toast('Enter name and XP');return}S.customActs.push([n,x,parseLines($('#caI').value),parseLines($('#caO').value),S.calcSkill||'prayer']);save();render();return}
  if(id==='accGo'||id==='accUpd'){S.rsn=$('#rsn').value.trim();save();acc=null;loadAcc(id==='accUpd');return}
@@ -660,7 +648,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='rsn')
  if(!S.init){const b=idOf('Old school bond');if(b)S.watch.push({id:b,group:''});S.init=1;save()}
  try{acc=JSON.parse(localStorage.getItem('osrs-acc'))}catch(e){}
  try{clog=JSON.parse(localStorage.getItem('osrs-clog'))}catch(e){}
- try{pets=JSON.parse(localStorage.getItem('osrs-pets'))}catch(e){}
  try{petInfo=JSON.parse(localStorage.getItem('osrs-petinfo'))}catch(e){}
  if(S.rsn)loadAcc(false);
  await refresh();setInterval(refresh,60000);
