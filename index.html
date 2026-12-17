@@ -33,7 +33,12 @@ button{font:inherit;cursor:pointer}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .item{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;cursor:pointer}
 .item img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated}
-.name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.name{font-weight:700;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+details.fold>summary{list-style:none;display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700;margin:18px 0 8px;cursor:pointer;-webkit-user-select:none;user-select:none}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary .sub{font-size:13px;font-weight:400;margin:0;flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+details.fold>summary::after{content:'▾';margin-left:auto;color:var(--dim);font-size:14px}
+details.fold:not([open])>summary::after{content:'▸'}
 .sub{font-size:13px;color:var(--dim)}
 .r{text-align:right}
 .big{font-size:20px;font-weight:800}
@@ -558,8 +563,8 @@ function luck(){
  const below=dist.slice(0,actual).reduce((a,b)=>a+b,0),pctl=(below+dist[actual]/2)*100;
  return{actual,exp,pctl,n:rows.length};
 }
-function luckCard(){const L=luck();if(!L)return'';const good=L.actual>=L.exp;
- return `<div class="card"><div class="row"><b style="flex:1">Pet luck</b><b class="${good?'up':'down'}">Luckier than ${Math.round(L.pctl)}% of players</b></div>
+function luckCard(bare){const L=luck();if(!L)return'';const good=L.actual>=L.exp;
+ return `<div class="card">${bare?'':`<div class="row"><b style="flex:1">Pet luck</b><b class="${good?'up':'down'}">Luckier than ${Math.round(L.pctl)}% of players</b></div>`}
  <div class="sub">You have ${L.actual} pets where players with your kill counts would have ${L.exp.toFixed(1)} on average (${L.n} pets counted).</div></div>`}
 
 /* ---------- Friends (Wise Old Man) ---------- */
@@ -593,6 +598,7 @@ function vFriends(){
 }
 
 /* ---------- Today's plan ---------- */
+const fold=(k,title,body,teaser)=>body?`<details class="fold" data-fold="${k}" ${S.fold?.[k]?'':'open'}><summary>${title}${teaser?`<span class="sub">${teaser}</span>`:''}</summary>${body}</details>`:'';
 function planCard(){
  const out=[];
  // XP goal most behind schedule
@@ -609,7 +615,7 @@ function planCard(){
  if(rec)out.push(['Money/hour',`<b>${esc(rec.r.name)}</b> makes about <b class="up">${short(rec.c.profit*rec.r.perHour)}/h</b> at your rate.`,'market:recipes']);
  else if(mmg?.d&&acc&&(()=>{const m=mmgRows(true).filter(x=>x.ok&&planOk(x)).sort((a,b)=>b.p-a.p)[0];if(m)out.push(['Money/hour',`<b>${esc(m.n)}</b> (OSRS Wiki) makes about <b class="up">${short(m.p)}/h</b> and you have the recommended levels.`,'market:mmg']);return m})()){}
  else if(al&&al[1]>0)out.push(['Money/hour',`High alch <b>${esc(map[al[0]]?.name)}</b>: ${short(al[1])} each, about <b class="up">${short(al[1]*1200)}/h</b> at ~1,200 casts/hour (buy limit ${fmt(map[al[0]]?.limit)} per 4h).`,'market:alch']);
- return `<div class="card"><b>Today's plan</b>${out.map(([t,h,go])=>`<div data-go="${go}" style="padding:8px 0;border-top:1px solid var(--line);margin-top:8px"><div class="sub">${t}</div><div>${h}</div></div>`).join('')}</div>`;
+ return `<div class="card">${out.map(([t,h,go],i)=>`<div data-go="${go}" style="padding:8px 0;${i?'border-top:1px solid var(--line);':''}"><div class="sub">${t}</div><div>${h}</div></div>`).join('')}</div>`;
 }
 /* ---------- Home ---------- */
 function vHome(){
@@ -617,7 +623,7 @@ function vHome(){
  if(acc)loadGains('day');
  const gd=gains.day?.data?.skills,xpToday=gd?.overall?.experience?.gained;
  const top=Object.entries(gd||{}).filter(([k,v])=>k!=='overall'&&v.experience?.gained>0).sort((a,b)=>b[1].experience.gained-a[1].experience.gained).slice(0,3);
- const fired=S.alerts.filter(a=>a.fired),fl=flips(S.flipCash??(+S.cash||0),S.flipMinVol??200,3);
+ const fired=S.alerts.filter(a=>a.fired),fl=flips(S.flipCash??(+S.cash||0),S.flipMinVol??200,3),L=luck(),mv=moversBank();
  return `<h2>${acc?esc(acc.displayName||acc.username):'Overview'}</h2>
  <div class="grid">
   <div class="stat" data-go="bank:items"><span>Bank value</span><b class="gold">${short(total)}</b><span class="${cls(total-prev)}">${prev?(total-prev>0?'+':'')+short(total-prev)+' since last day':'&nbsp;'}</span></div>
@@ -625,13 +631,12 @@ function vHome(){
   <div class="stat" data-go="account:clog"><span>Collection log</span><b>${clog?fmt(clog.d.total_collections_finished)+' / '+fmt(clog.d.total_collections_available):'–'}</b></div>
   <div class="stat" data-go="account:pets"><span>Pets</span><b>${petRows().length?petRows().filter(r=>r.has).length+' / '+petRows().length:'–'}</b><span>${petNext()?'Next: '+esc(petNext().name):'&nbsp;'}</span></div>
  </div>
- ${planCard()}
- ${luckCard()}
- ${SY.gist&&SY.err?`<div class="card" data-go="more:x"><b class="err">Sync problem:</b> <span class="sub">${esc(SY.err)}. If your token expired, make a new one and connect again under More.</span></div>`:''}
- ${moversBank()}
+ ${SY.gist&&SY.err?`<div class="card" data-go="more:x" style="margin-top:10px"><b class="err">Sync problem:</b> <span class="sub">${esc(SY.err)}. If your token expired, make a new one and connect again under More.</span></div>`:''}
  ${fired.length?`<h2>Triggered alerts</h2>${fired.map(a=>itemRow(a.id,[`<b>${fmt(latest[a.id]?.[a.dir==='above'?'high':'low'])}</b>`,`${a.dir} ${fmt(a.price)}`])).join('')}`:''}
- <h2>Top flips for your cash</h2>
- ${fl.length?fl.map(f=>itemRow(f.id,[`<div class="big up">${short(f.p)}</div>`,`${fmt(f.q)}× · buy ~${short(f.buy)} → ~${short(f.sell)}`])).join(''):'<p class="sub">Add coins in Bank to see flips you can afford.</p>'}
+ ${fold('plan',"Today's plan",planCard())}
+ ${fold('bank24','Bank last 24h',mv)}
+ ${fold('flips','Top flips for your cash',fl.length?fl.map(f=>itemRow(f.id,[`<div class="big up">${short(f.p)}</div>`,`${fmt(f.q)}× · buy ~${short(f.buy)} → ~${short(f.sell)}`])).join(''):'<p class="sub">Add coins in Bank to see flips you can afford.</p>',fl[0]?'best '+short(fl[0].p):'')}
+ ${fold('luck','Pet luck',luckCard(true),L?`luckier than ${Math.round(L.pctl)}%`:'')}
  <div class="row" style="margin-top:12px"><button class="btn alt sm" data-go="market:flips">All flips</button><button class="btn alt sm" data-go="market:calc">Skill calc</button><button class="btn alt sm" data-go="account:xpgoals">XP goals</button></div>`;
 }
 function recipeCalc(r){
@@ -900,6 +905,7 @@ document.addEventListener('click',async e=>{
  if(id==='bcp'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('Backup copied')}catch(err){toast('Copy failed')}return}
  const o=t.closest('[data-open]');if(o&&o.dataset.open&&!t.closest('button,input')){openDetail(o.dataset.open)}
 });
+document.addEventListener('toggle',e=>{const k=e.target?.dataset?.fold;if(!k)return;S.fold=S.fold||{};const shut=!e.target.open;if(!!S.fold[k]===shut)return;if(shut)S.fold[k]=1;else delete S.fold[k];save()},true);
 document.addEventListener('change',e=>{
  const id=e.target.id;
  if(id==='cSk'){S.calcSkill=e.target.value;S.calcXp=null;S.calcTarget=null;save();render()}
