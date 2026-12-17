@@ -18,6 +18,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Fetch OSRS Wiki money making guide
+        continue-on-error: true
+        run: |
+          curl -fsS --retry 3 -A "osrs-tracker (GitHub Actions)" \
+            "https://oldschool.runescape.wiki/api.php?action=parse&page=Money_making_guide&prop=text&format=json&formatversion=2" -o /tmp/mmg.json
+          python3 -I scripts/mmg.py /tmp/mmg.json data/mmg.json
+
       - name: Fetch collection log and pet times
         run: |
           RSN=$(head -n1 data/rsn.txt 2>/dev/null | tr -d '\r' | xargs || true)
@@ -43,5 +50,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data
           if git diff --cached --quiet; then echo "No changes."; exit 0; fi
-          git commit -m "Update TempleOSRS data"
+          git commit -m "Update TempleOSRS and wiki data"
           git push

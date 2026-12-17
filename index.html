@@ -96,7 +96,8 @@ const cls=n=>n>0?'up':n<0?'down':'';
 const ago=t=>{if(!t)return'–';const s=Date.now()/1e3-t;return s<60?Math.round(s)+'s ago':s<3600?Math.round(s/60)+'m ago':Math.round(s/3600)+'h ago'};
 const icon=id=>map[id]?.icon?IMG+encodeURIComponent(map[id].icon.replace(/ /g,'_')):'';
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}}
-let S=Object.assign({watch:[],alerts:[],port:[],recipes:null,goals:[],groups:['Flips','Skilling','Gear'],cash:0,bank:[],bankHist:[],rsn:'',gp:'week',sub:{},limits:{},xpGoals:[],customActs:[],friends:[],mult:1,flipMinVol:200},load());
+let mmg=null,mmgErr='';try{mmg=JSON.parse(localStorage.getItem('osrs-mmg'))}catch(e){}
+let S=Object.assign({watch:[],alerts:[],port:[],recipes:null,goals:[],groups:['Flips','Skilling','Gear'],cash:0,bank:[],bankHist:[],rsn:'',gp:'week',sub:{},limits:{},xpGoals:[],customActs:[],friends:[],mult:1,flipMinVol:200,mmgRec:true,mmgCat:'',mmgInt:''},load());
 S.sub=S.sub||{};S.limits=S.limits||{};S.xpGoals=S.xpGoals||[];S.customActs=S.customActs||[];S.friends=S.friends||[];
 if(!S.recipes)S.recipes=DEF_RECIPES;
 let pushT,syncing=false;
@@ -198,7 +199,7 @@ function bindSearch(idp,onPick){
 }
 
 const TABS=[['home','Home'],['bank','Bank'],['account','Account'],['watch','Prices'],['market','Market'],['more','More']];
-const SUBS={bank:[['items','Items'],['trades','Trades'],['goals','Goals']],account:[['stats','Stats'],['xpgoals','XP goals'],['clog','Collection log'],['pets','Pets'],['nextpet','Next pet'],['dry','How dry?'],['friends','Friends']],market:[['flips','Flips'],['movers','Movers'],['recipes','Recipes & money'],['alch','High alch'],['calc','Skill calc']]};
+const SUBS={bank:[['items','Items'],['trades','Trades'],['goals','Goals']],account:[['stats','Stats'],['xpgoals','XP goals'],['clog','Collection log'],['pets','Pets'],['nextpet','Next pet'],['dry','How dry?'],['friends','Friends'],['wrapped','Your year']],market:[['flips','Flips'],['movers','Movers'],['recipes','Recipes & money'],['alch','High alch'],['mmg','Wiki guides'],['calc','Skill calc']]};
 const subOf=t=>SUBS[t].some(x=>x[0]===S.sub[t])?S.sub[t]:SUBS[t][0][0];
 function subNav(t){return `<div class="chips" style="margin-top:8px">${SUBS[t].map(([k,l])=>`<button class="chip ${k===subOf(t)?'on':''}" data-sub="${t}:${k}">${l}</button>`).join('')}</div>`}
 function nav(){$('#nav').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}
@@ -232,7 +233,24 @@ function tradeStats(){
  return `<h2>Completed trades</h2>
  <div class="grid"><div class="stat"><span>Last 7 days</span><b class="${cls(sum(p=>now-p.sold.t<7*864e5))}">${short(sum(p=>now-p.sold.t<7*864e5))}</b></div><div class="stat"><span>Last 30 days</span><b class="${cls(sum(p=>now-p.sold.t<30*864e5))}">${short(sum(p=>now-p.sold.t<30*864e5))}</b></div><div class="stat"><span>All time</span><b class="${cls(sum(()=>1))}">${short(sum(()=>1))}</b></div><div class="stat"><span>Trades</span><b>${sold.length}</b></div></div>
  <div class="grid" style="margin-top:8px"><div class="stat"><span>Best trade</span><b class="${cls(realized(by[0]))}">${esc(map[by[0].id]?.name)}</b><span>${short(realized(by[0]))}</span></div><div class="stat"><span>Worst trade</span><b class="${cls(realized(by[by.length-1]))}">${esc(map[by[by.length-1].id]?.name)}</b><span>${short(realized(by[by.length-1]))}</span></div></div>
- <table style="margin-top:8px"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Buy</th><th class="n">Sell</th><th class="n">Profit</th><th></th></tr></thead><tbody>${[...sold].reverse().slice(0,30).map(p=>`<tr><td>${esc(map[p.id]?.name)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${short(p.price)}</td><td class="n">${short(p.sold.price)}</td><td class="n ${cls(realized(p))}">${short(realized(p))}</td><td><button class="x" style="min-height:28px" data-pdel="${p.i}" aria-label="Delete">×</button></td></tr>`).join('')}</tbody></table>`;
+ ${flipExtra(sold)}
+ <h2>Latest trades</h2><table style="margin-top:8px"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Buy</th><th class="n">Sell</th><th class="n">Profit</th><th></th></tr></thead><tbody>${[...sold].reverse().slice(0,30).map(p=>`<tr><td>${esc(map[p.id]?.name)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${short(p.price)}</td><td class="n">${short(p.sold.price)}</td><td class="n ${cls(realized(p))}">${short(realized(p))}</td><td><button class="x" style="min-height:28px" data-pdel="${p.i}" aria-label="Delete">×</button></td></tr>`).join('')}</tbody></table>`;
+}
+function flipExtra(sold){
+ const per={};for(const p of sold){const o=per[p.id]=per[p.id]||{id:p.id,n:0,pr:0,cost:0,hold:0};o.n++;o.pr+=realized(p);o.cost+=p.price*p.qty;o.hold+=Math.max(0,p.sold.t-(p.t||p.sold.t))}
+ const rows=Object.values(per).sort((a,b)=>b.pr-a.pr);
+ let cum=0;const pts=[...sold].sort((a,b)=>a.sold.t-b.sold.t).map(p=>({timestamp:p.sold.t/1e3,avgHighPrice:(cum+=realized(p))}));
+ const hold=sold.reduce((a,p)=>a+Math.max(0,p.sold.t-(p.t||p.sold.t)),0)/sold.length,win=sold.filter(p=>realized(p)>0).length;
+ const hT=ms=>ms<36e5?Math.round(ms/6e4)+' min':ms<864e5*2?(ms/36e5).toFixed(1)+' h':(ms/864e5).toFixed(1)+' days';
+ return `<div class="grid" style="margin-top:8px"><div class="stat"><span>Win rate</span><b>${Math.round(win/sold.length*100)}%</b><span>${win} of ${sold.length} in profit</span></div><div class="stat"><span>Avg. time held</span><b>${hT(hold)}</b></div></div>
+ ${pts.length>1?`<h2>Total profit over time</h2>${chart(pts,false,'Profit')}`:''}
+ <h2>Profit per item</h2><table><thead><tr><th>Item</th><th class="n">Flips</th><th class="n">Profit</th><th class="n">ROI</th><th class="n">Held</th></tr></thead><tbody>${rows.slice(0,20).map(o=>`<tr><td>${esc(map[o.id]?.name)}</td><td class="n">${o.n}</td><td class="n ${cls(o.pr)}">${short(o.pr)}</td><td class="n ${cls(o.pr)}">${o.cost?pct(o.pr/o.cost*100):'–'}</td><td class="n">${hT(o.hold/o.n)}</td></tr>`).join('')}</tbody></table>
+ <div class="row" style="margin-top:8px"><button class="btn alt sm" id="tCsv">Export trades (CSV)</button></div>`;
+}
+function tradesCsv(){
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',d=t=>t?new Date(t).toISOString().slice(0,16).replace('T',' '):'';
+ const rows=[['Item','Quantity','Buy each','Bought','Sell each','Sold','Profit after tax']].concat(S.port.map(p=>[map[p.id]?.name||p.id,p.qty,p.price,d(p.t),p.sold?.price??'',d(p.sold?.t),p.sold?Math.round(realized(p)):'']));
+ return rows.map(r=>r.map(q).join(',')).join('\n');
 }
 function vPort(){
  const {v,c}=portVal(),pl=v-c;
@@ -242,7 +260,7 @@ function vPort(){
  ${S.port.map((p,i)=>{const l=latest[p.id]?.low,val=l?(l-tax(l,p.id))*p.qty:null,g=val!=null?val-p.price*p.qty:null;
   if(p.sold)return'';
   return `<div class="card"><div class="item" data-open="${p.id}"><img onerror="this.style.visibility='hidden'" src="${icon(p.id)}" alt=""><div><div class="name">${esc(map[p.id]?.name)}</div><div class="sub">${fmt(p.qty)} × ${short(p.price)} · now ${short(l)}</div></div><div class="r"><div class="big ${cls(g)}">${short(g)}</div></div></div>
-  <div class="row" style="margin-top:6px"><input data-sellp="${i}" type="text" inputmode="decimal" placeholder="Sold for (each)" style="flex:1"><button class="btn sm" data-sold="${i}">Sold</button><button class="btn alt sm" data-pdel="${i}">Remove</button></div></div>`}).join('')}
+  <div class="row" style="margin-top:6px"><input data-sellq="${i}" type="text" inputmode="decimal" placeholder="Qty (all)" style="width:90px"><input data-sellp="${i}" type="text" inputmode="decimal" placeholder="Sold for (each)" style="flex:1"><button class="btn sm" data-sold="${i}">Sold</button><button class="btn alt sm" data-pdel="${i}">Remove</button></div></div>`}).join('')}
  ${tradeStats()}
 `;
 }
@@ -578,6 +596,7 @@ function planCard(){
  const rec=S.recipes.map(r=>({r,c:recipeCalc(r)})).filter(x=>x.r.perHour&&x.c.profit>0).sort((a,b)=>b.c.profit*b.r.perHour-a.c.profit*a.r.perHour)[0];
  const al=alchRows().rows[0];
  if(rec)out.push(['Money/hour',`<b>${esc(rec.r.name)}</b> makes about <b class="up">${short(rec.c.profit*rec.r.perHour)}/h</b> at your rate.`,'market:recipes']);
+ else if(mmg?.d&&acc&&(()=>{const m=mmgRows(true).filter(x=>x.ok).sort((a,b)=>b.p-a.p)[0];if(m)out.push(['Money/hour',`<b>${esc(m.n)}</b> (OSRS Wiki) makes about <b class="up">${short(m.p)}/h</b> and you have the recommended levels.`,'market:mmg']);return m})()){}
  else if(al&&al[1]>0)out.push(['Money/hour',`High alch <b>${esc(map[al[0]]?.name)}</b>: ${short(al[1])} each, about <b class="up">${short(al[1]*1200)}/h</b> at ~1,200 casts/hour (buy limit ${fmt(map[al[0]]?.limit)} per 4h).`,'market:alch']);
  return `<div class="card"><b>Today's plan</b>${out.map(([t,h,go])=>`<div data-go="${go}" style="padding:8px 0;border-top:1px solid var(--line);margin-top:8px"><div class="sub">${t}</div><div>${h}</div></div>`).join('')}</div>`;
 }
@@ -628,6 +647,68 @@ function vAlch(){
  return `<h2>High alch profit</h2><p class="sub">Alch value − GE buy price − nature rune (${fmt(np)} gp). Uses the highest recent price and only items with 10+ trades in the last hour. Check buy limits and volume before buying.</p>
  ${rows.slice(0,40).map(([id,pr,p])=>itemRow(id,[`<div class="big ${cls(pr)}">${short(pr)}</div><div class="sub">×${fmt(map[id].limit)} = ${short(pr*(map[id].limit||0))}</div>`,`Buy ${short(p)} · Alch ${short(map[id].highalch)} · Vol ${short(vol(id))}/h`])).join('')}`;
 }
+async function loadMmg(){
+ if(mmg?.loading||(mmg?.t&&Date.now()-mmg.t<36e5))return;const old=mmg;mmg={...(old||{}),loading:1};
+ try{const r=await fetch('data/mmg.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status===404?'The wiki guides have not been fetched yet. Your GitHub repo fetches them every 3 hours.':'HTTP '+r.status);
+  mmg={t:Date.now(),d:await r.json()};mmgErr='';try{localStorage.setItem('osrs-mmg',JSON.stringify(mmg))}catch(e){}}
+ catch(e){mmg=old?{...old,t:Date.now()}:null;mmgErr=String(e.message||e)}
+ if(tab==='market'||tab==='home')render();
+}
+function lvlOf(k){if(k==='combat level')return acc?.combatLevel;return acc?.latestSnapshot?.data?.skills?.[k]?.level}
+function mmgRows(rec){
+ return (mmg?.d||[]).filter(m=>m.c!=='Ironman'&&m.p>0).map(m=>{const miss=[],missRec=[];for(const [k,l,r] of m.s){const have=lvlOf(k);if(have==null)continue;if(have<l)(r?missRec:miss).push([k,l,have])}return{...m,miss,missRec,ok:!miss.length&&(!rec||!missRec.length)}});
+}
+function vMmg(){
+ if(!mmg?.d)loadMmg();else if(Date.now()-(mmg.t||0)>36e5)loadMmg();
+ const rec=S.mmgRec!==false,cats=[...new Set((mmg?.d||[]).map(m=>m.c.split('/')[0]))].filter(c=>c!=='Ironman').sort();
+ const all=mmgRows(rec),can=all.filter(m=>m.ok),rows=(S.mmgAll?all:can).filter(m=>(!S.mmgCat||m.c.startsWith(S.mmgCat))&&(!S.mmgInt||m.i===S.mmgInt)).sort((a,b)=>b.p-a.p);
+ const req=a=>a.map(([k,l,h])=>`${esc(cap(k))} ${l} (you: ${h})`).join(', ');
+ return `<h2>Money making (OSRS Wiki)</h2><p class="sub">Profit per hour from the OSRS Wiki money making guide, using live prices. Updated every 3 hours. ${acc?`You can do <b>${can.length}</b> of ${all.length} methods with your levels.`:'Load your account under Account to see which ones you can do.'} Quest and item requirements are not checked: open the guide before you start.</p>
+ ${mmgErr&&!mmg?.d?`<p class="sub err">${esc(mmgErr)}</p>`:''}${mmg?.loading&&!mmg?.d?'<p class="sub">Loading…</p>':''}
+ <div class="card"><div class="row"><select id="mmC" style="flex:1"><option value="">All types</option>${cats.map(c=>`<option ${S.mmgCat===c?'selected':''}>${esc(c)}</option>`).join('')}</select><select id="mmI" style="flex:1"><option value="">Any intensity</option>${['Low','Moderate','High'].map(c=>`<option ${S.mmgInt===c?'selected':''}>${c}</option>`).join('')}</select></div>
+ <div class="row" style="margin-top:8px">${[['mmR',rec,'Count recommended levels'],['mmA',S.mmgAll,'Show all methods']].map(([i,c,l])=>`<label class="sub" style="display:flex;gap:6px;align-items:center;flex:1;margin:0"><input type="checkbox" id="${i}" ${c?'checked':''} style="width:auto;min-height:0;flex:none"> ${l}</label>`).join('')}</div></div>
+ ${rows.slice(0,60).map(m=>`<a class="card" style="display:block;color:inherit;text-decoration:none" href="https://oldschool.runescape.wiki${esc(m.u)}" target="_blank" rel="noopener"><div class="row"><div style="flex:1;min-width:0"><div class="name">${esc(m.n)}</div><div class="sub">${esc(m.c)} · ${esc(m.i)} intensity${m.m?'':' · F2P'}</div>${m.miss.length?`<div class="sub err">Needs ${req(m.miss)}</div>`:''}${m.missRec.length?`<div class="sub">Recommended: ${req(m.missRec)}</div>`:''}</div><div class="big up">${short(m.p)}/h</div></div></a>`).join('')||(mmg?.d?'<p class="sub">No methods match.</p>':'')}`;
+}
+function yearData(){
+ const g=gains.year,gd=g?.data,since=g?.startsAt?new Date(g.startsAt):null,cut=Date.now()-365*864e5;
+ const sk=Object.entries(gd?.skills||{}).filter(([k])=>k!=='overall').map(([k,v])=>({k,xp:v.experience?.gained||0,lv:v.level?.gained||0})).sort((a,b)=>b.xp-a.xp);
+ const bo=Object.entries(gd?.bosses||{}).map(([k,v])=>({k,n:Math.max(0,v.kills?.gained||0)})).filter(b=>b.n>0).sort((a,b)=>b.n-a.n);
+ const items=clog?.d?.items&&!Array.isArray(clog.d.items)?Object.values(clog.d.items).filter(Array.isArray).flat():[];
+ // Items owned before the first TempleOSRS sync all get that sync's date, so ignore anything within a day of the earliest date.
+ const ds=items.filter(it=>(+it.count||0)>0&&it.date).map(it=>+it.date),first=ds.length?Math.min(...ds):0,real=t=>t&&+t>first+864e2&&+t*1e3>=cut;
+ const seen=new Set(),newItems=items.filter(it=>(+it.count||0)>0&&real(it.date)&&!seen.has(it.id)&&seen.add(it.id));
+ const pets=petRows().filter(p=>p.has&&real(p.date));
+ const h=S.bankHist,b0=h.find(x=>new Date(x.d)>=cut),bNow=bankVal();
+ const fl=S.port.filter(p=>p.sold&&p.sold.t>=cut),flP=fl.reduce((a,p)=>a+realized(p),0);
+ return{first,gd,since,sk,bo,newItems,pets,b0,bNow,fl,flP,ov:gd?.skills?.overall,ehp:gd?.computed?.ehp?.value?.gained,ehb:gd?.computed?.ehb?.value?.gained};
+}
+function wrappedText(y){
+ const L=[`My OSRS year${acc?' – '+(acc.displayName||acc.username):''}`];
+ if(y.ov)L.push(`${short(y.ov.experience?.gained)} XP gained, +${y.ov.level?.gained||0} levels`);
+ if(y.sk[0])L.push(`Top skill: ${cap(y.sk[0].k)} (${short(y.sk[0].xp)} XP)`);
+ if(y.bo.length)L.push(`${fmt(y.bo.reduce((a,b)=>a+b.n,0))} boss kills, most at ${cap(y.bo[0].k)} (${fmt(y.bo[0].n)})`);
+ if(y.newItems.length)L.push(`${y.newItems.length} new collection log slots`);
+ if(y.pets.length)L.push(`New pets: ${y.pets.map(p=>p.name).join(', ')}`);
+ if(y.fl.length)L.push(`Flipping: ${short(y.flP)} profit from ${y.fl.length} trades`);
+ return L.join('\n');
+}
+function vWrapped(){
+ if(S.rsn&&!gains.year)loadGains('year');
+ const y=yearData(),g=gains.year;
+ if(!S.rsn)return'<h2>Your year</h2><p class="sub">Load your account under Stats first.</p>';
+ if(g?.loading&&!y.gd)return'<h2>Your year</h2><p class="sub">Loading…</p>';
+ const sinceTxt=y.since&&Date.now()-y.since<360*864e5?` Wise Old Man has tracked you since ${y.since.toLocaleDateString()}, so XP and kills count from then.`:'';
+ const big=(l,v,s,c)=>`<div class="stat"><span>${l}</span><b class="${c||''}">${v}</b>${s?`<span>${s}</span>`:''}</div>`;
+ return `<h2>Your year in OSRS</h2><p class="sub">The last 12 months.${sinceTxt}</p>
+ ${g?.err?`<p class="sub err">${esc(g.err)}</p>`:''}
+ <div class="grid">${big('XP gained',short(y.ov?.experience?.gained),`+${y.ov?.level?.gained||0} levels`,'up')}${big('Efficient hours',y.ehp!=null?fmt(Math.round(y.ehp))+' h':'–','skilling (EHP)')}${big('Boss kills',fmt(y.bo.reduce((a,b)=>a+b.n,0)),y.ehb!=null?fmt(Math.round(y.ehb))+' h bossing (EHB)':'')}${big('New log slots',clog?fmt(y.newItems.length):'–',clog?`${fmt(clog.d?.total_collections_finished??'')} total`:'')}</div>
+ ${y.sk.length?`<h2>Top skills</h2>${y.sk.slice(0,5).filter(s=>s.xp>0).map((s,i)=>`<div class="card row"><b style="width:22px">${i+1}</b><span style="flex:1">${esc(cap(s.k))}${s.lv?` <span class="sub">+${s.lv} lvl</span>`:''}</span><b class="up">${short(s.xp)} XP</b></div>`).join('')}`:''}
+ ${y.bo.length?`<h2>Top bosses</h2>${y.bo.slice(0,5).map((b,i)=>`<div class="card row"><b style="width:22px">${i+1}</b><span style="flex:1">${esc(cap(b.k))}</span><b>${fmt(b.n)} kc</b></div>`).join('')}`:''}
+ <h2>Pets</h2>${y.first&&Date.now()/1e3-y.first<365*864e2?`<p class="sub">Pets and log slots count from your first TempleOSRS sync (${new Date(y.first*1e3).toLocaleDateString()}). Older ones have no real date.</p>`:''}${y.pets.length?y.pets.map(p=>`<div class="card item"><img onerror="this.style.visibility='hidden'" src="${icon(p.id)}" alt=""><div><div class="name">${esc(p.name)}</div><div class="sub">${new Date(p.date*1e3).toLocaleDateString()}</div></div></div>`).join(''):'<p class="sub">No new pets in the last 12 months.</p>'}
+ ${y.newItems.length?`<h2>Latest log slots</h2><p class="sub">${y.newItems.sort((a,b)=>b.date-a.date).slice(0,12).map(it=>esc(it.name||map[it.id]?.name||it.id)).join(' · ')}</p>`:''}
+ <h2>Money</h2><div class="grid">${big('Bank value now',short(y.bNow),'','gold')}${big(y.b0?'Bank growth':'Bank growth',y.b0?`<span class="${cls(y.bNow-y.b0.v)}">${short(y.bNow-y.b0.v)}</span>`:'–',y.b0?'since '+new Date(y.b0.d).toLocaleDateString():'needs bank history')}${big('Flip profit',`<span class="${cls(y.flP)}">${short(y.flP)}</span>`,`${y.fl.length} trades`)}</div>
+ <div class="row" style="margin-top:10px"><button class="btn" id="wrShare">Share summary</button></div>`;
+}
 function vMore(){
  const tp=num(S.qtP||''),tid=S.qtId,tg=num(S.qtG||''),ip=latest[tid]?.high;
  return `<h2>Quick tools</h2>
@@ -659,7 +740,7 @@ function vMore(){
 function render(){
  nav();if(detail){renderDetail();}
  const a=document.activeElement?.id;
- $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,clog:vClog,pets:vPets,nextpet:vNextPet,dry:vDry,friends:vFriends}[subOf('account')](),watch:vWatch,market:()=>subNav('market')+{flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,calc:vCalc}[subOf('market')](),more:vMore}[tab]();
+ $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,clog:vClog,pets:vPets,nextpet:vNextPet,dry:vDry,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:vWatch,market:()=>subNav('market')+{flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg,calc:vCalc}[subOf('market')](),more:vMore}[tab]();
  bindSearch('ws',id=>{if(!S.watch.some(w=>w.id===id)){S.watch.push({id,group:group==='All'?'':group});save();getTs(id,'1h')}render();});
  bindSearch('bkS',id=>{$('#bkS').dataset.id=id;$('#bkQ').focus()});
  bindSearch('qtS',id=>{S.qtId=id;render()});
@@ -744,7 +825,7 @@ document.addEventListener('click',async e=>{
  if(d('sub')){const [t2,k]=d('sub').split(':');S.sub[t2]=k;save(true);render();return}
  if(d('go')){const [t2,k]=d('go').split(':');tab=t2;S.sub[t2]=k;save(true);scrollTo(0,0);render();return}
  if(d('bought')){const [bid,q,bp]=d('bought').split(':').map(Number);(S.limits[bid]=S.limits[bid]||[]).push({t:Date.now(),q});S.port.push({id:bid,qty:q,price:bp||latest[bid]?.low||0,t:Date.now()});save();toast('Logged in Trades · buy limit timer started');render();return}
- if(d('sold')!=null){const i2=+d('sold'),v=num($(`[data-sellp="${i2}"]`).value||'')||latest[S.port[i2].id]?.high;if(!v){toast('Enter the sell price');return}S.port[i2].sold={price:v,t:Date.now()};save();render();return}
+ if(d('sold')!=null){const i2=+d('sold'),v=num($(`[data-sellp="${i2}"]`).value||'')||latest[S.port[i2].id]?.high;if(!v){toast('Enter the sell price');return}const P=S.port[i2],q=Math.min(P.qty,num($(`[data-sellq="${i2}"]`).value||'')||P.qty),sold={price:v,t:Date.now()};if(q<P.qty){S.port.push({...P,qty:q,sold});P.qty-=q}else P.sold=sold;save();render();return}
  if(d('frdel')){S.friends=S.friends.filter(x=>x!==d('frdel'));save();render();return}
  if(d('xgdel')!=null){S.xpGoals.splice(+d('xgdel'),1);save();render();return}
  if(d('gp')){S.gp=d('gp');save();loadGains();render();return}
@@ -757,6 +838,8 @@ document.addEventListener('click',async e=>{
  if(d('adel')!=null){S.alerts.splice(+d('adel'),1);save();render();return}
  if(d('grdel')!=null){const g=S.groups.splice(+d('grdel'),1)[0];S.watch.forEach(w=>{if(w.group===g)w.group=''});if(group===g)group='All';save();render();return}
  const id=t.id;
+ if(id==='tCsv'){const b=new Blob([tradesCsv()],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='osrs-trades.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5e3);return}
+ if(id==='wrShare'){const t=wrappedText(yearData());if(navigator.share)navigator.share({text:t}).catch(()=>{});else navigator.clipboard?.writeText(t).then(()=>toast('Copied'),()=>toast('Could not copy'));return}
  if(id==='padd'){const pid=+$('#ps').dataset.id||idOf($('#ps').value),q=num($('#pq').value),p=num($('#pp').value);if(!pid||!q||!p){toast('Pick an item, quantity and price');return}S.port.push({id:pid,qty:q,price:p,t:Date.now()});save();render();return}
  if(id==='bkAdd'){const bid=+$('#bkS').dataset.id||idOf($('#bkS').value),q=num($('#bkQ').value||'1');if(!bid||!q){toast('Pick an item and amount');return}bankAdd(bid,q);save();snap();render();return}
  if(id==='bkPaste'){let t='';try{t=await navigator.clipboard.readText()}catch(err){toast('Could not read the clipboard. Paste it into "Import from text" instead.');return}importBank(t,true);return}
@@ -791,6 +874,10 @@ document.addEventListener('change',e=>{
  if(id==='cXp'){S.calcXp=num(e.target.value)||0;S.calcXpSkill=S.calcSkill||'prayer';save();render()}
  if(id==='cTl'){S.calcTarget=+e.target.value;save();render()}
  if(id==='cM'){S.mult=parseFloat(e.target.value)||1;save();render()}
+ if(id==='mmC'){S.mmgCat=e.target.value;save();render()}
+ if(id==='mmI'){S.mmgInt=e.target.value;save();render()}
+ if(id==='mmR'){S.mmgRec=e.target.checked;save();render()}
+ if(id==='mmA'){S.mmgAll=e.target.checked;save();render()}
  if(id==='fCash'){S.flipCash=num(e.target.value)||0;save();render()}
  if(id==='fVol'){S.flipMinVol=+e.target.value||0;save();render()}
  if(id==='qtP'){S.qtP=e.target.value;render()}
@@ -812,7 +899,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='frN')
  try{petInfo=JSON.parse(localStorage.getItem('osrs-petinfo'))}catch(e){}
  render();
  // These don't need item prices, so start them first.
- loadClog(true);
+ loadClog(true);loadMmg();
  if(S.rsn)loadAcc(acc?.updatedAt&&Date.now()-new Date(acc.updatedAt)>36e5);
  syncPull();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();loadClog(true)}});
