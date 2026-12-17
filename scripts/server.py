@@ -1,0 +1,96 @@
+# Runs in GitHub Actions: sends price alerts through ntfy and saves a daily bank value.
+# Reads the app's sync Gist with the GIST_TOKEN secret and writes osrs-tracker-server.json next to it.
+import json, os, sys, time, datetime, urllib.request
+
+FN, SFN = 'osrs-tracker-data.json', 'osrs-tracker-server.json'
+GH = os.environ.get('GH_API', 'https://api.github.com')
+PRICES = os.environ.get('PRICES_API', 'https://prices.runescape.wiki/api/v1/osrs')
+NTFY = os.environ.get('NTFY_URL', 'https://ntfy.sh')
+TOKEN = os.environ.get('GIST_TOKEN', '').strip()
+UA = 'osrs-tracker (GitHub Actions)'
+
+def req(url, data=None, method=None, headers=None, auth=False):
+    h = {'User-Agent': UA, **(headers or {})}
+    if auth:
+        h.update({'Authorization': 'Bearer ' + TOKEN, 'Accept': 'application/vnd.github+json'})
+    r = urllib.request.Request(url, data=data, method=method, headers=h)
+    with urllib.request.urlopen(r, timeout=60) as f:
+        return f.read()
+
+def gist_file(g, name):
+    f = (g.get('files') or {}).get(name)
+    if not f:
+        return None
+    return req(f['raw_url']).decode() if f.get('truncated') else f.get('content')
+
+def main():
+    if not TOKEN:
+        print('No GIST_TOKEN secret - nothing to do.'); return
+    gist = None
+    for page in range(1, 11):
+        lst = json.loads(req(f'{GH}/gists?per_page=100&page={page}', auth=True))
+        gist = next((g for g in lst if FN in (g.get('files') or {})), None)
+        if gist or len(lst) < 100:
+            break
+    if not gist:
+        print('No sync Gist found.'); return
+    g = json.loads(req(f"{GH}/gists/{gist['id']}", auth=True))
+    S = json.loads(gist_file(g, FN) or '{}')
+    try:
+        srv = json.loads(gist_file(g, SFN) or '{}')
+    except ValueError:
+        srv = {}
+    latest = json.loads(req(PRICES + '/latest'))['data']
+    mid = lambda l: ((l['high'] + l['low']) / 2 if l.get('high') and l.get('low') else l.get('high') or l.get('low')) if l else None
+    changed = False
+
+    # Price alerts, same rules as the app: "above" uses the buy (high) price, "below" the sell (low) price.
+    topic, fired, names = (S.get('ntfy') or '').strip(), set(srv.get('fired') or []), None
+    keys = set()
+    for a in S.get('alerts') or []:
+        l = latest.get(str(a.get('id')))
+        if not l or not a.get('price'):
+            continue
+        k = f"{a['id']}:{a.get('dir')}:{a['price']}"; keys.add(k)
+        p = l.get('high') if a.get('dir') == 'above' else l.get('low')
+        if p is None:
+            continue
+        hit = p >= a['price'] if a.get('dir') == 'above' else p <= a['price']
+        if hit and k not in fired and topic:
+            if names is None:
+                names = {str(m['id']): m['name'] for m in json.loads(req(PRICES + '/mapping'))}
+            name = names.get(str(a['id']), f"Item {a['id']}")
+            msg = f"{name}: {p:,} gp ({a.get('dir')} {a['price']:,})"
+            req(f"{NTFY}/{topic}", data=msg.encode(), method='POST', headers={'Title': 'OSRS price alert', 'Tags': 'moneybag'})
+            print('Sent alert'); fired.add(k)
+        elif not hit:
+            fired.discard(k)
+    fired &= keys
+    if sorted(fired) != sorted(srv.get('fired') or []):
+        srv['fired'] = sorted(fired); changed = True
+
+    # One bank value per day (updated at most every 3 hours to keep Gist history small).
+    bank, cash = S.get('bank') or [], float(S.get('cash') or 0)
+    if bank or cash:
+        today = datetime.datetime.now().strftime('%Y-%m-%d')
+        h = srv.get('bankHist') or []
+        if not h or h[-1].get('d') != today or time.time() - (srv.get('bankT') or 0) > 3 * 3600:
+            v = round(sum((mid(latest.get(str(b.get('id')))) or 0) * (b.get('qty') or 0) for b in bank) + cash)
+            if h and h[-1].get('d') == today:
+                h[-1]['v'] = v
+            else:
+                h.append({'d': today, 'v': v})
+            srv['bankHist'] = h[-3000:]; srv['bankT'] = int(time.time()); changed = True
+
+    # Let the app show that the check runs; refresh the timestamp at least every 30 minutes.
+    if changed or time.time() - (srv.get('t') or 0) > 1800:
+        srv['t'] = int(time.time())
+        req(f"{GH}/gists/{gist['id']}", data=json.dumps({'files': {SFN: {'content': json.dumps(srv, separators=(',', ':'))}}}).encode(),
+            method='PATCH', headers={'Content-Type': 'application/json'}, auth=True)
+        print('Updated server file')
+
+if __name__ == '__main__':
+    try:
+        main()
+    except urllib.error.HTTPError as e:
+        sys.exit(f'HTTP {e.code} from {e.url}: {e.read()[:200]!r}')

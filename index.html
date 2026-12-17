@@ -43,7 +43,7 @@ button{font:inherit;cursor:pointer}
 .stat b{display:block;font-size:17px}
 [data-go]{cursor:pointer}
 .stat span{font-size:13px;color:var(--dim)}
-.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:4px 0}
 .chip{flex:none;background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:20px;padding:6px 12px;font-size:14px;min-height:36px}
 .chip.on{background:var(--gold);color:#1b1610;border-color:var(--gold)}
 .tag{font-size:12px;border-radius:6px;padding:1px 6px;margin-left:6px;font-weight:700}
@@ -77,9 +77,10 @@ td.n,th.n{text-align:right}
 {
 const API='https://prices.runescape.wiki/api/v1/osrs';
 const IMG='https://oldschool.runescape.wiki/images/';
-const KEY='osrs-pt-v1',SK='osrs-sync',GH='https://api.github.com',FN='osrs-tracker-data.json';
+const KEY='osrs-pt-v1',SK='osrs-sync',GH='https://api.github.com',FN='osrs-tracker-data.json',SFN='osrs-tracker-server.json';
 let SY={};try{SY=JSON.parse(localStorage.getItem(SK))||{}}catch(e){}
-const TAX_EXEMPT=new Set(['Old school bond']);
+// Items with no GE tax, from the OSRS Wiki ("Grand Exchange", Exempt from tax).
+const TAX_EXEMPT=new Set(['Old school bond','Energy potion(1)','Energy potion(2)','Energy potion(3)','Energy potion(4)','Bronze arrow','Bronze dart','Iron arrow','Iron dart','Mind rune','Steel arrow','Steel dart','Bass','Bread','Cake','Cooked chicken','Cooked meat','Herring','Lobster','Mackerel','Meat pie','Pike','Salmon','Shrimps','Tuna','Ardougne teleport (tablet)','Camelot teleport (tablet)','Civitas illa fortis teleport (tablet)','Falador teleport (tablet)','Games necklace(8)','Kourend castle teleport (tablet)','Lumbridge teleport (tablet)','Ring of dueling(8)','Teleport to house (tablet)','Varrock teleport (tablet)','Chisel','Gardening trowel','Glassblowing pipe','Hammer','Needle','Pestle and mortar','Rake','Saw','Secateurs','Seed dibber','Shears','Spade','Watering can']);
 const DEF_RECIPES=[
  {name:'Prayer potion(3)',out:'Prayer potion(3)',inputs:[['Ranarr potion (unf)',1],['Snape grass',1]]},
  {name:'Ranarr potion (unf)',out:'Ranarr potion (unf)',inputs:[['Ranarr weed',1],['Vial of water',1]]},
@@ -104,14 +105,24 @@ let pushT,syncing=false;
 function save(auto){if(!auto){S.updated=Date.now();if(SY.gist){SY.dirty=true;saveSY();clearTimeout(pushT);pushT=setTimeout(syncPush,3000)}}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function saveSY(){try{localStorage.setItem(SK,JSON.stringify(SY))}catch(e){}}
 async function gh(path,opt={}){const r=await fetch(GH+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+SY.token,Accept:'application/vnd.github+json',...(opt.body?{'Content-Type':'application/json'}:{})}});if(r.status===401)throw Error('GitHub did not accept the token');if(r.status===404)throw Error('Sync file not found (or the token lacks Gist access)');if(!r.ok)throw Error('GitHub error '+r.status);return r.json()}
-async function remote(){const g=await gh('/gists/'+SY.gist);const f=g.files?.[FN];if(!f)return null;let c=f.content;if(f.truncated)c=await(await fetch(f.raw_url)).text();return JSON.parse(c)}
-function takeRemote(R){S=Object.assign(S,R);SY.seen=R.updated||0;SY.dirty=false;save(true)}
+let srv=null;try{srv=JSON.parse(localStorage.getItem('osrs-srv'))}catch(e){}
+async function readFile(f){if(!f)return null;let c=f.content;if(f.truncated)c=await(await fetch(f.raw_url)).text();return c}
+function mergeServer(){
+ // GitHub Actions saves one bank value a day even when the app is closed; fill the gaps.
+ const h=srv?.bankHist;if(!Array.isArray(h)||!h.length)return;const have=new Set(S.bankHist.map(x=>x.d));let n=0;
+ for(const x of h)if(x&&x.d&&!have.has(x.d)){S.bankHist.push({d:x.d,v:x.v});n++}
+ if(n){S.bankHist.sort((a,b)=>a.d<b.d?-1:1);while(S.bankHist.length>3000)S.bankHist.shift();save(true)}
+}
+async function remote(){const g=await gh('/gists/'+SY.gist);
+ try{const sc=await readFile(g.files?.[SFN]);if(sc){srv=JSON.parse(sc);localStorage.setItem('osrs-srv',sc)}}catch(e){}
+ const f=g.files?.[FN];if(!f)return null;let c=f.content;if(f.truncated)c=await(await fetch(f.raw_url)).text();return JSON.parse(c)}
+function takeRemote(R){S=Object.assign(S,R);SY.seen=R.updated||0;SY.dirty=false;save(true);mergeServer()}
 async function syncPull(force){
  if(!SY.gist||syncing)return;syncing=true;let changed=false;
  try{const R=await remote();
   if(R&&(force||(R.updated||0)>(SY.seen||0))){if(SY.dirty&&!force&&(S.updated||0)>(R.updated||0)){syncing=false;return syncPush()}takeRemote(R);changed=true}
   else if(SY.dirty){syncing=false;return syncPush()}
-  SY.err='';SY.last=Date.now();
+  SY.err='';SY.last=Date.now();mergeServer();
  }catch(e){SY.err=e.message}
  syncing=false;saveSY();if(changed||tab==='more')render();
 }
@@ -596,7 +607,7 @@ function planCard(){
  const rec=S.recipes.map(r=>({r,c:recipeCalc(r)})).filter(x=>x.r.perHour&&x.c.profit>0).sort((a,b)=>b.c.profit*b.r.perHour-a.c.profit*a.r.perHour)[0];
  const al=alchRows().rows[0];
  if(rec)out.push(['Money/hour',`<b>${esc(rec.r.name)}</b> makes about <b class="up">${short(rec.c.profit*rec.r.perHour)}/h</b> at your rate.`,'market:recipes']);
- else if(mmg?.d&&acc&&(()=>{const m=mmgRows(true).filter(x=>x.ok).sort((a,b)=>b.p-a.p)[0];if(m)out.push(['Money/hour',`<b>${esc(m.n)}</b> (OSRS Wiki) makes about <b class="up">${short(m.p)}/h</b> and you have the recommended levels.`,'market:mmg']);return m})()){}
+ else if(mmg?.d&&acc&&(()=>{const m=mmgRows(true).filter(x=>x.ok&&planOk(x)).sort((a,b)=>b.p-a.p)[0];if(m)out.push(['Money/hour',`<b>${esc(m.n)}</b> (OSRS Wiki) makes about <b class="up">${short(m.p)}/h</b> and you have the recommended levels.`,'market:mmg']);return m})()){}
  else if(al&&al[1]>0)out.push(['Money/hour',`High alch <b>${esc(map[al[0]]?.name)}</b>: ${short(al[1])} each, about <b class="up">${short(al[1]*1200)}/h</b> at ~1,200 casts/hour (buy limit ${fmt(map[al[0]]?.limit)} per 4h).`,'market:alch']);
  return `<div class="card"><b>Today's plan</b>${out.map(([t,h,go])=>`<div data-go="${go}" style="padding:8px 0;border-top:1px solid var(--line);margin-top:8px"><div class="sub">${t}</div><div>${h}</div></div>`).join('')}</div>`;
 }
@@ -655,6 +666,8 @@ async function loadMmg(){
  if(tab==='market'||tab==='home')render();
 }
 function lvlOf(k){if(k==='combat level')return acc?.combatLevel;return acc?.latestSnapshot?.data?.skills?.[k]?.level}
+const MMG_PLAN={any:'Any method',nohigh:'No end-game bossing',easy:'Low or moderate intensity only'};
+const planOk=m=>{const k=S.mmgPlan||'nohigh';return k==='any'||(k==='nohigh'?m.c!=='Combat/High':m.i!=='High')};
 function mmgRows(rec){
  return (mmg?.d||[]).filter(m=>m.c!=='Ironman'&&m.p>0).map(m=>{const miss=[],missRec=[];for(const [k,l,r] of m.s){const have=lvlOf(k);if(have==null)continue;if(have<l)(r?missRec:miss).push([k,l,have])}return{...m,miss,missRec,ok:!miss.length&&(!rec||!missRec.length)}});
 }
@@ -666,7 +679,8 @@ function vMmg(){
  return `<h2>Money making (OSRS Wiki)</h2><p class="sub">Profit per hour from the OSRS Wiki money making guide, using live prices. Updated every 3 hours. ${acc?`You can do <b>${can.length}</b> of ${all.length} methods with your levels.`:'Load your account under Account to see which ones you can do.'} Quest and item requirements are not checked: open the guide before you start.</p>
  ${mmgErr&&!mmg?.d?`<p class="sub err">${esc(mmgErr)}</p>`:''}${mmg?.loading&&!mmg?.d?'<p class="sub">Loading…</p>':''}
  <div class="card"><div class="row"><select id="mmC" style="flex:1"><option value="">All types</option>${cats.map(c=>`<option ${S.mmgCat===c?'selected':''}>${esc(c)}</option>`).join('')}</select><select id="mmI" style="flex:1"><option value="">Any intensity</option>${['Low','Moderate','High'].map(c=>`<option ${S.mmgInt===c?'selected':''}>${c}</option>`).join('')}</select></div>
- <div class="row" style="margin-top:8px">${[['mmR',rec,'Count recommended levels'],['mmA',S.mmgAll,'Show all methods']].map(([i,c,l])=>`<label class="sub" style="display:flex;gap:6px;align-items:center;flex:1;margin:0"><input type="checkbox" id="${i}" ${c?'checked':''} style="width:auto;min-height:0;flex:none"> ${l}</label>`).join('')}</div></div>
+ <div class="row" style="margin-top:8px">${[['mmR',rec,'Count recommended levels'],['mmA',S.mmgAll,'Show all methods']].map(([i,c,l])=>`<label class="sub" style="display:flex;gap:6px;align-items:center;flex:1;margin:0"><input type="checkbox" id="${i}" ${c?'checked':''} style="width:auto;min-height:0;flex:none"> ${l}</label>`).join('')}</div>
+ <div class="row" style="margin-top:8px"><span class="sub" style="margin:0">Daily plan suggests</span><select id="mmP" style="flex:1">${Object.entries(MMG_PLAN).map(([k,l])=>`<option value="${k}" ${(S.mmgPlan||'nohigh')===k?'selected':''}>${l}</option>`).join('')}</select></div></div>
  ${rows.slice(0,60).map(m=>`<a class="card" style="display:block;color:inherit;text-decoration:none" href="https://oldschool.runescape.wiki${esc(m.u)}" target="_blank" rel="noopener"><div class="row"><div style="flex:1;min-width:0"><div class="name">${esc(m.n)}</div><div class="sub">${esc(m.c)} · ${esc(m.i)} intensity${m.m?'':' · F2P'}</div>${m.miss.length?`<div class="sub err">Needs ${req(m.miss)}</div>`:''}${m.missRec.length?`<div class="sub">Recommended: ${req(m.missRec)}</div>`:''}</div><div class="big up">${short(m.p)}/h</div></div></a>`).join('')||(mmg?.d?'<p class="sub">No methods match.</p>':'')}`;
 }
 function yearData(){
@@ -709,6 +723,19 @@ function vWrapped(){
  <h2>Money</h2><div class="grid">${big('Bank value now',short(y.bNow),'','gold')}${big(y.b0?'Bank growth':'Bank growth',y.b0?`<span class="${cls(y.bNow-y.b0.v)}">${short(y.bNow-y.b0.v)}</span>`:'–',y.b0?'since '+new Date(y.b0.d).toLocaleDateString():'needs bank history')}${big('Flip profit',`<span class="${cls(y.flP)}">${short(y.flP)}</span>`,`${y.fl.length} trades`)}</div>
  <div class="row" style="margin-top:10px"><button class="btn" id="wrShare">Share summary</button></div>`;
 }
+function pushCard(){
+ const t=S.ntfy,ok=srv?.t&&Date.now()-srv.t*1e3<36e5;
+ return `<h2>Phone notifications</h2><p class="sub">Price alerts reach your phone even when the app is closed, and your bank value is saved every day. Your GitHub repo checks prices every 15 minutes (GitHub can be up to ~30 min late) and sends alerts through the free <b>ntfy</b> app.</p>
+ ${!SY.gist?'<p class="sub err">Turn on device sync below first.</p>':''}
+ ${t?`<div class="card"><div class="sub" style="margin:0 0 6px">Your private topic (keep it secret):</div><div class="row"><code style="flex:1;word-break:break-all">${esc(t)}</code><button class="btn alt sm" id="ntCopy">Copy</button></div>
+ <ol class="sub" style="padding-left:18px;margin:10px 0 0">
+  <li>Install <b>ntfy</b> from the App Store, tap <b>+</b> and subscribe to the topic above.</li>
+  <li>On GitHub open your repo → <b>Settings → Secrets and variables → Actions → New repository secret</b>. Name: <code>GIST_TOKEN</code>. Value: the same token you used for sync.</li>
+  <li>Tap <b>Send test</b> to check that ntfy works.</li></ol>
+ <div class="row" style="margin-top:10px"><button class="btn" id="ntTest">Send test</button><button class="btn alt" id="ntOff">Turn off</button></div>
+ <p class="sub">${srv?.t?`Last check from GitHub: ${new Date(srv.t*1e3).toLocaleString([], {dateStyle:'short',timeStyle:'short'})}${ok?' ✓':' (not recent: check step 2)'}`:'GitHub has not checked yet. After step 2 it can take up to 30 minutes.'}</p></div>`
+ :`<button class="btn" id="ntOn" ${SY.gist?'':'disabled'}>Turn on phone notifications</button>`}`;
+}
 function vMore(){
  const tp=num(S.qtP||''),tid=S.qtId,tg=num(S.qtG||''),ip=latest[tid]?.high;
  return `<h2>Quick tools</h2>
@@ -733,6 +760,7 @@ function vMore(){
  <li>Generate it, copy it, paste it below and tap Connect. Do the same on your other device with the same token.</li></ol>
  <p class="sub">The first device you connect becomes the source. Connecting another device replaces its data with the synced data. The token is stored only on this device.</p>
  <div class="row"><input id="syTok" type="password" placeholder="GitHub token" autocomplete="off" style="flex:1"><button class="btn" id="syGo">Connect</button></div></div>`}
+ ${pushCard()}
  <h2>Backup</h2>
  <div class="row"><button class="btn" id="bdl">Download backup</button><button class="btn alt" id="bcp">Copy backup</button><label class="btn alt">Import<input id="bim" type="file" accept=".json,application/json" hidden></label></div>
  <h2>About</h2><p class="sub">Prices from the OSRS Wiki real-time prices API (prices.runescape.wiki). "Buy" = instant-buy (high) price, "Sell" = instant-sell (low) price. GE tax: 2% (max 5M per item), items under 50 gp and Old school bonds exempt.</p>`;
@@ -840,6 +868,10 @@ document.addEventListener('click',async e=>{
  const id=t.id;
  if(id==='tCsv'){const b=new Blob([tradesCsv()],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='osrs-trades.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5e3);return}
  if(id==='wrShare'){const t=wrappedText(yearData());if(navigator.share)navigator.share({text:t}).catch(()=>{});else navigator.clipboard?.writeText(t).then(()=>toast('Copied'),()=>toast('Could not copy'));return}
+ if(id==='ntOn'){const a=new Uint8Array(12);crypto.getRandomValues(a);S.ntfy='osrs-'+[...a].map(x=>x.toString(36).padStart(2,'0')).join('');save();render();return}
+ if(id==='ntOff'){S.ntfy='';save();render();return}
+ if(id==='ntCopy'){navigator.clipboard?.writeText(S.ntfy).then(()=>toast('Copied'),()=>toast('Could not copy'));return}
+ if(id==='ntTest'){fetch('https://ntfy.sh/'+encodeURIComponent(S.ntfy),{method:'POST',body:'Test from OSRS tracker. Notifications work!',headers:{Title:'OSRS tracker'}}).then(r=>toast(r.ok?'Sent: check your phone':'ntfy error '+r.status),()=>toast('Could not reach ntfy'));return}
  if(id==='padd'){const pid=+$('#ps').dataset.id||idOf($('#ps').value),q=num($('#pq').value),p=num($('#pp').value);if(!pid||!q||!p){toast('Pick an item, quantity and price');return}S.port.push({id:pid,qty:q,price:p,t:Date.now()});save();render();return}
  if(id==='bkAdd'){const bid=+$('#bkS').dataset.id||idOf($('#bkS').value),q=num($('#bkQ').value||'1');if(!bid||!q){toast('Pick an item and amount');return}bankAdd(bid,q);save();snap();render();return}
  if(id==='bkPaste'){let t='';try{t=await navigator.clipboard.readText()}catch(err){toast('Could not read the clipboard. Paste it into "Import from text" instead.');return}importBank(t,true);return}
@@ -874,6 +906,7 @@ document.addEventListener('change',e=>{
  if(id==='cXp'){S.calcXp=num(e.target.value)||0;S.calcXpSkill=S.calcSkill||'prayer';save();render()}
  if(id==='cTl'){S.calcTarget=+e.target.value;save();render()}
  if(id==='cM'){S.mult=parseFloat(e.target.value)||1;save();render()}
+ if(id==='mmP'){S.mmgPlan=e.target.value;save();render()}
  if(id==='mmC'){S.mmgCat=e.target.value;save();render()}
  if(id==='mmI'){S.mmgInt=e.target.value;save();render()}
  if(id==='mmR'){S.mmgRec=e.target.checked;save();render()}
@@ -899,7 +932,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='frN')
  try{petInfo=JSON.parse(localStorage.getItem('osrs-petinfo'))}catch(e){}
  render();
  // These don't need item prices, so start them first.
- loadClog(true);loadMmg();
+ loadClog(true);loadMmg();mergeServer();
  if(S.rsn)loadAcc(acc?.updatedAt&&Date.now()-new Date(acc.updatedAt)>36e5);
  syncPull();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();loadClog(true)}});
