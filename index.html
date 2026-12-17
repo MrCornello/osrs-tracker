@@ -198,7 +198,7 @@ function bindSearch(idp,onPick){
 }
 
 const TABS=[['home','Home'],['bank','Bank'],['account','Account'],['watch','Prices'],['market','Market'],['more','More']];
-const SUBS={bank:[['items','Items'],['trades','Trades'],['goals','Goals']],account:[['stats','Stats'],['xpgoals','XP goals'],['clog','Collection log'],['pets','Pets'],['nextpet','Next pet']],market:[['flips','Flips'],['movers','Movers'],['recipes','Recipes & money'],['alch','High alch'],['calc','Skill calc']]};
+const SUBS={bank:[['items','Items'],['trades','Trades'],['goals','Goals']],account:[['stats','Stats'],['xpgoals','XP goals'],['clog','Collection log'],['pets','Pets'],['nextpet','Next pet'],['dry','How dry?']],market:[['flips','Flips'],['movers','Movers'],['recipes','Recipes & money'],['alch','High alch'],['calc','Skill calc']]};
 const subOf=t=>SUBS[t].some(x=>x[0]===S.sub[t])?S.sub[t]:SUBS[t][0][0];
 function subNav(t){return `<div class="chips" style="margin-top:8px">${SUBS[t].map(([k,l])=>`<button class="chip ${k===subOf(t)?'on':''}" data-sub="${t}:${k}">${l}</button>`).join('')}</div>`}
 function nav(){$('#nav').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}
@@ -491,6 +491,35 @@ function vNextPet(){
  <div class="bar" style="margin-top:6px"><i style="width:${chance(r)*100}%"></i></div></div>`).join(''):'<p class="sub">No missing pets with time data.</p>'):'<p class="sub">Tap Load to calculate.</p>'}
  ${petHelp}`;
 }
+/* ---------- How dry am I? (pets) ---------- */
+// Pets whose kill count is spread over several Wise Old Man bosses/activities.
+const PET_KC={"Callisto cub":['callisto','artio'],"Pet dagannoth prime":['dagannoth_prime'],"Pet dagannoth supreme":['dagannoth_supreme'],"Pet dagannoth rex":['dagannoth_rex'],"Tzrek-jad":['tztok_jad'],"Jal-nib-rek":['tzkal_zuk'],"Pet kree'arra":['kreearra'],"Venenatis spiderling":['venenatis','spindel'],"Vet'ion jr.":['vetion','calvarion'],"Bloodhound":['clue_scrolls_master'],"Little nightmare":['nightmare','phosanis_nightmare'],"Smol heredit":['sol_heredit'],"Huberte":['the_hueycoatl'],"Bran":['the_royal_titans'],"Aggy":['mad_angel'],"Olmlet":['chambers_of_xeric','chambers_of_xeric_challenge_mode'],"Tumeken's guardian":['tombs_of_amascut','tombs_of_amascut_expert'],"Lil' zik":['theatre_of_blood','theatre_of_blood_hard_mode'],"Youngllef":['the_gauntlet','the_corrupted_gauntlet']};
+function dryRows(){
+ const items=clog?.d?.items,snap=acc?.latestSnapshot?.data;if(!items||!snap)return[];
+ const b=snap.bosses||{},a=snap.activities||{},kcOf=k=>Math.max(0,b[k]?.kills??a[k]?.score??0);
+ const info={};for(const [k,v] of Object.entries(petInfo?.d||{}))if(v&&typeof v==='object'){info[norm(k)]=v;if(v.pet_name)info[norm(v.pet_name)]=v}
+ return (items.all_pets||[]).map(p=>{
+  const key=Object.keys(PET_KC).find(k=>norm(k)===norm(p.name));
+  const cats=Object.keys(items).filter(k=>k!=='all_pets'&&k!=='skilling_pets'&&Array.isArray(items[k])&&items[k].some(x=>x.id===p.id));
+  const mets=key?PET_KC[key]:cats.filter(k=>k in b||k in a);
+  const rate=parseFloat(info[norm(p.name)]?.drop_rate)||null,kc=mets.reduce((s,k)=>s+kcOf(k),0);
+  return{id:p.id,name:p.name,has:(+p.count||0)>0,mets,kc,rate,x:rate?kc/rate:null,odds:rate?1-Math.pow(1-1/rate,kc):null};
+ }).filter(r=>r.mets.length&&r.rate);
+}
+function vDry(){
+ if(acc)loadGains('week');
+ const rows=dryRows(),miss=rows.filter(r=>!r.has&&r.kc>0).sort((a,b)=>b.x-a.x),got=rows.filter(r=>r.has&&r.kc>0).sort((a,b)=>a.x-b.x);
+ const col=o=>o>=.9?'down':o>=.63?'gold':'up';
+ const row=r=>`<div class="card"><div class="row"><img onerror="this.style.visibility='hidden'" src="${icon(r.id)}" alt="" style="width:28px;height:28px;object-fit:contain"><b style="flex:1">${esc(r.name)}</b><b class="${r.has?'up':col(r.odds)}">${r.has?'Owned':(r.x).toFixed(2)+'× rate'}</b></div>
+ <div class="sub">${fmt(r.kc)} kc at ${esc(r.mets.map(cap).join(' + '))} · rate 1/${fmt(r.rate)}${r.has?'':` · <b class="${col(r.odds)}">${(r.odds*100).toFixed(1)}%</b> of players would have it by now`}</div>
+ ${r.has?'':`<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,r.odds*100)}%;background:var(--${col(r.odds)==='up'?'up':col(r.odds)==='gold'?'gold':'down'})"></i></div>`}</div>`;
+ return `<h2>How dry am I?</h2>
+ ${!acc?'<p class="sub">Load your account under Stats first.</p>':''}${!clog?'<p class="sub">Load your collection log first (Collection log → Load).</p>':''}
+ <p class="sub">Your kill count (Wise Old Man) against each pet's drop rate (TempleOSRS). "1.5× rate" = you're at 1.5 times the drop rate. The bar shows how many players would have had the pet by your kill count.</p>
+ ${miss.length?miss.map(row).join(''):(acc&&clog?'<p class="sub">No missing pets at bosses you have kills at.</p>':'')}
+ ${got.length?`<h2>Pets you have</h2>${got.map(row).join('')}`:''}
+ <p class="sub">Kill counts under the hiscores minimum count as 0. Raid and multi-boss rates are averages, so treat those as rough. Skilling pets aren't included (no kill count).</p>`;
+}
 /* ---------- Home ---------- */
 function vHome(){
  const total=bankVal(),h=S.bankHist,prev=h.length>1?h[h.length-2].v:null;
@@ -563,7 +592,7 @@ function vMore(){
 function render(){
  nav();if(detail){renderDetail();}
  const a=document.activeElement?.id;
- $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,clog:vClog,pets:vPets,nextpet:vNextPet}[subOf('account')](),watch:vWatch,market:()=>subNav('market')+{flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,calc:vCalc}[subOf('market')](),more:vMore}[tab]();
+ $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,clog:vClog,pets:vPets,nextpet:vNextPet,dry:vDry}[subOf('account')](),watch:vWatch,market:()=>subNav('market')+{flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,calc:vCalc}[subOf('market')](),more:vMore}[tab]();
  bindSearch('ws',id=>{if(!S.watch.some(w=>w.id===id)){S.watch.push({id,group:group==='All'?'':group});save();getTs(id,'1h')}render();});
  bindSearch('bkS',id=>{$('#bkS').dataset.id=id;$('#bkQ').focus()});
  bindSearch('qtS',id=>{S.qtId=id;render()});
