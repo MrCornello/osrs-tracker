@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://oldschool.runescape.wiki; connect-src 'self' https://prices.runescape.wiki https://api.weirdgloop.org https://api.wiseoldman.net https://api.github.com https://gist.githubusercontent.com https://ntfy.sh; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>OSRS price tracker</title>
 <meta name="theme-color" content="#1b1610">
@@ -101,7 +103,23 @@ const pct=n=>n==null||!isFinite(n)?'–':(n>0?'+':'')+n.toFixed(1)+'%';
 const cls=n=>n>0?'up':n<0?'down':'';
 const ago=t=>{if(!t)return'–';const s=Date.now()/1e3-t;return s<60?Math.round(s)+'s ago':s<3600?Math.round(s/60)+'m ago':Math.round(s/3600)+'h ago'};
 const icon=id=>map[id]?.icon?IMG+encodeURIComponent(map[id].icon.replace(/ /g,'_')):'';
-function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}}
+// Data can come from a backup file or the sync Gist: keep only well-formed entries so nothing odd reaches the HTML.
+function clean(o){
+ if(!o||typeof o!=='object'||Array.isArray(o))return{};
+ const N=v=>Number.isFinite(+v)?+v:0,arr=(k,f)=>{if(k in o)o[k]=Array.isArray(o[k])?o[k].filter(x=>x&&typeof x==='object'&&f(x)!==false):[]};
+ const withId=x=>{if(!Number.isInteger(+x.id)||+x.id<=0)return false;x.id=+x.id};
+ arr('watch',withId);arr('bank',x=>{if(withId(x)===false)return false;x.qty=N(x.qty)});
+ arr('port',x=>{if(withId(x)===false)return false;x.qty=N(x.qty);x.price=N(x.price);x.t=N(x.t);if(x.sold)x.sold=typeof x.sold==='object'?{price:N(x.sold.price),t:N(x.sold.t)}:undefined});
+ arr('alerts',x=>{if(withId(x)===false)return false;x.price=N(x.price);x.dir=x.dir==='below'?'below':'above';x.fired=!!x.fired});
+ arr('bankHist',x=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(x.d))return false;x.v=N(x.v)});
+ arr('goals',x=>{x.target=N(x.target)});
+ arr('xpGoals',x=>{if(!/^[a-z_]+$/.test(x.skill))return false;x.level=N(x.level);x.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''});
+ for(const k of ['groups','friends'])if(k in o)o[k]=Array.isArray(o[k])?o[k].filter(x=>typeof x==='string'):[];
+ if('limits' in o&&(typeof o.limits!=='object'||!o.limits))o.limits={};
+ if('ntfy' in o&&!/^[A-Za-z0-9_-]{0,64}$/.test(o.ntfy||''))o.ntfy='';
+ return o;
+}
+function load(){try{return clean(JSON.parse(localStorage.getItem(KEY))||{})}catch(e){return{}}}
 let mmg=null,mmgErr='';try{mmg=JSON.parse(localStorage.getItem('osrs-mmg'))}catch(e){}
 let S=Object.assign({watch:[],alerts:[],port:[],recipes:null,goals:[],groups:['Flips','Skilling','Gear'],cash:0,bank:[],bankHist:[],rsn:'',gp:'week',sub:{},limits:{},xpGoals:[],customActs:[],friends:[],mult:1,flipMinVol:200,mmgRec:true,mmgCat:'',mmgInt:''},load());
 S.sub=S.sub||{};S.limits=S.limits||{};S.xpGoals=S.xpGoals||[];S.customActs=S.customActs||[];S.friends=S.friends||[];
@@ -121,7 +139,7 @@ function mergeServer(){
 async function remote(){const g=await gh('/gists/'+SY.gist);
  try{const sc=await readFile(g.files?.[SFN]);if(sc){srv=JSON.parse(sc);localStorage.setItem('osrs-srv',sc)}}catch(e){}
  const f=g.files?.[FN];if(!f)return null;let c=f.content;if(f.truncated)c=await(await fetch(f.raw_url)).text();return JSON.parse(c)}
-function takeRemote(R){S=Object.assign(S,R);SY.seen=R.updated||0;SY.dirty=false;save(true);mergeServer()}
+function takeRemote(R){S=Object.assign(S,clean(R));SY.seen=R.updated||0;SY.dirty=false;save(true);mergeServer()}
 async function syncPull(force){
  if(!SY.gist||syncing)return;syncing=true;let changed=false;
  try{const R=await remote();
@@ -928,7 +946,7 @@ document.addEventListener('change',e=>{
  if(id==='cash'){S.cash=num(e.target.value)||0;save();snap();render()}
  if(e.target.dataset.bkq){const q=num(e.target.value);if(q>0){bankAdd(+e.target.dataset.bkq,q,true);save();snap()}render()}
  if(id==='wg'){const w=S.watch.find(x=>x.id===detail);if(w){w.group=e.target.value;save();render()}}
- if(id==='bim'){const f=e.target.files[0];if(!f)return;f.text().then(tx=>{const o=JSON.parse(tx);if(!o||!Array.isArray(o.watch))throw 0;S=Object.assign(S,o);save();render();toast('Backup imported')}).catch(()=>toast('Invalid backup file'))}
+ if(id==='bim'){const f=e.target.files[0];if(!f)return;f.text().then(tx=>{const o=JSON.parse(tx);if(!o||!Array.isArray(o.watch))throw 0;S=Object.assign(S,clean(o));save();render();toast('Backup imported')}).catch(()=>toast('Invalid backup file'))}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='frN')$('#frAdd').click();if(e.key==='Enter'&&e.target.id==='rsn')$('#accGo').click();if(e.key==='Escape'&&detail)closeDetail();if(e.key==='Enter'&&e.target.closest('.sugg li'))e.target.click()});
 
