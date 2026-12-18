@@ -64,6 +64,10 @@ details.fold:not([open])>summary::after{content:'▸'}
 #sheet.open{display:flex}
 #sheet>div{background:var(--bg);width:100%;max-width:820px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
 svg{width:100%;height:200px;display:block}
+.ichart{position:relative;touch-action:pan-y;cursor:crosshair;-webkit-user-select:none;user-select:none}
+.ichart .chl{display:none;position:absolute;top:0;height:200px;width:1px;background:var(--dim);pointer-events:none}
+.ichart .chd{display:none;position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--gold);border:2px solid var(--bg);pointer-events:none}
+.ichart .cht{display:none;position:absolute;top:4px;background:var(--card,#2a2218);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:14px;white-space:nowrap;pointer-events:none;z-index:2}
 #toast{position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));background:var(--gold);color:#1b1610;font-weight:700;border-radius:10px;padding:12px;display:none;z-index:20}
 .bar{height:8px;background:#15110c;border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--gold)}
@@ -329,6 +333,12 @@ function importBank(t,replace){
  S.bankSynced=Date.now();save();snap();render();
  toast(`Imported ${out.length} items${cash!=null?' + '+short(cash)+' coins':''}`+(bad.length?` · skipped ${bad.length} (untradeable or unknown)`:''));
 }
+const bankRow=(b,total)=>`<div class="card item" data-open="${b.id}"><img onerror="this.style.visibility='hidden'" src="${icon(b.id)}" alt=""><div><div class="name">${esc(map[b.id]?.name)}</div><div class="sub">${short(b.p)} each · ${total?(b.v/total*100).toFixed(1):0}% of bank</div></div><div class="r"><div class="big">${short(b.v)}</div><div class="row" style="justify-content:flex-end;gap:4px;flex-wrap:nowrap"><input data-bkq="${b.id}" type="text" inputmode="decimal" value="${b.qty}" style="width:96px;padding:6px" aria-label="Amount"><button class="x" data-bkdel="${b.id}" aria-label="Remove">×</button></div></div></div>`;
+function bankSections(items,total){
+ const g={};for(const b of items)(g[catOf(b.id)]=g[catOf(b.id)]||[]).push(b);
+ const secs=Object.entries(g).map(([c,l])=>({c,l,v:l.reduce((a,b)=>a+b.v,0)})).sort((a,b)=>b.v-a.v||CAT_ORDER.indexOf(a.c)-CAT_ORDER.indexOf(b.c));
+ return secs.map((x,i)=>fold('bk-'+x.c,`${esc(x.c)} <span class="sub" style="flex:none;font-weight:400">${x.l.length}</span>`,x.l.map(b=>bankRow(b,total)).join(''),`${short(x.v)} · ${total?(x.v/total*100).toFixed(0):0}%`,i>0)).join('');
+}
 function vBank(){
  const total=bankVal(),items=S.bank.map(b=>({...b,p:priceOf(b.id)})).map(b=>({...b,v:(b.p||0)*b.qty})).sort((a,b)=>b.v-a.v);
  const h=S.bankHist,prev=h.length>1?h[h.length-2].v:null,first=h[0]?.v;
@@ -336,10 +346,10 @@ function vBank(){
  return `<h2>My bank</h2>
  <div class="grid"><div class="stat"><span>Total value</span><b class="gold">${short(total)}</b></div><div class="stat"><span>Since last day</span><b class="${cls(total-prev)}">${prev?short(total-prev):'–'}</b></div><div class="stat"><span>Since start</span><b class="${cls(total-first)}">${first?pct((total-first)/first*100):'–'}</b></div><div class="stat"><span>Different items</span><b>${S.bank.length}</b></div></div>
  ${moversBank()}
- ${pts.length>1?`<h2>Bank value over time</h2>${chart(pts,false,'Bank value')}`:'<p class="sub">A value graph builds up here: one point is saved per day you open the app.</p>'}
+ ${pts.length>1?`<h2>Bank value over time</h2><div class="chips">${[['30','1M'],['90','3M'],['365','1Y'],['all','All']].map(([k,l])=>`<button class="chip ${(S.bkR||'all')===k?'on':''}" data-bkr="${k}">${l}</button>`).join('')}</div>${(()=>{const R=S.bkR||'all',cut=R==='all'?0:Date.now()/1e3-R*864e2,q=pts.filter(p=>p.timestamp>=cut);return q.length>1?chart(q,false,'Bank value'):'<p class="sub">Not enough data in this period yet.</p>'})()}`:'<p class="sub">A value graph builds up here: one point is saved per day you open the app.</p>'}
  <div class="card">${searchBox('bkS','Add item…')}<div class="row" style="margin-top:8px"><input id="bkQ" type="text" inputmode="decimal" placeholder="Amount (e.g. 250, 1.5k, 2m)" style="flex:1"><button class="btn" id="bkAdd">Add</button></div></div>
  <div class="card row"><span class="item" style="grid-template-columns:36px minmax(0,1fr);flex:1;cursor:default"><img onerror="this.style.visibility='hidden'" src="${icon(idOf('Coins')||995)}" alt=""><span class="name">Coins</span></span><input id="cash" type="text" inputmode="decimal" value="${+S.cash||0}" style="width:140px" aria-label="Coins"></div>
- ${items.map(b=>`<div class="card item" data-open="${b.id}"><img onerror="this.style.visibility='hidden'" src="${icon(b.id)}" alt=""><div><div class="name">${esc(map[b.id]?.name)}</div><div class="sub">${short(b.p)} each · ${total?(b.v/total*100).toFixed(1):0}% of bank</div></div><div class="r"><div class="big">${short(b.v)}</div><div class="row" style="justify-content:flex-end;gap:4px;flex-wrap:nowrap"><input data-bkq="${b.id}" type="text" inputmode="decimal" value="${b.qty}" style="width:96px;padding:6px" aria-label="Amount"><button class="x" data-bkdel="${b.id}" aria-label="Remove">×</button></div></div></div>`).join('')}
+ ${bankSections(items,total)}
  <div class="card"><b>Sync from RuneLite</b><p class="sub">Install <b>Bank Memory</b> from the RuneLite Plugin Hub and open your bank in-game. In its side panel, right-click your bank → <b>Copy item data to clipboard</b>. On a Mac, the copy reaches your iPhone by itself (Universal Clipboard, same Apple ID). Then tap:</p>
  <div class="row"><button class="btn" id="bkPaste">Paste &amp; replace bank</button>${S.bankPrev?'<button class="btn alt" id="bkUndo">Undo last import</button>':''}</div>
  ${S.bankSynced?`<p class="sub">Last import ${new Date(S.bankSynced).toLocaleString([], {dateStyle:'short',timeStyle:'short'})}</p>`:''}</div>
@@ -479,6 +489,24 @@ function vFlips(){
 }
 
 /* ---------- Collection log (TempleOSRS) ---------- */
+let slots=null;try{slots=JSON.parse(localStorage.getItem('osrs-slots'))}catch(e){}
+async function loadSlots(){if(slots?.t&&Date.now()-slots.t<864e5)return;try{const r=await fetch('data/slots.json',{cache:'no-store'});if(r.ok){slots={t:Date.now(),d:await r.json()};try{localStorage.setItem('osrs-slots',JSON.stringify(slots))}catch(e){}if(tab==='bank')render()}}catch(e){}}
+const SLOT_CAT={weapon:'Weapons','2h':'Weapons',head:'Armour',body:'Armour',legs:'Armour',shield:'Armour',hands:'Armour',feet:'Armour',neck:'Jewellery',ring:'Jewellery',cape:'Capes',ammo:'Ammo'};
+const HERBS=/^(grimy |)(guam leaf|marrentill|tarromin|harralander|ranarr weed|toadflax|irit leaf|avantoe|kwuarm|huasca|snapdragon|cadantine|lantadyme|dwarf weed|torstol)$/;
+const FOOD=/^(shark|manta ray|anglerfish|dark crab|cooked karambwan|sea turtle|monkfish|swordfish|lobster|tuna|salmon|trout|bass|pike|herring|shrimps|mackerel|cod|sardine|anchovies|potato with cheese|tuna potato|cake|chocolate cake|bread|jug of wine|cooked .+|.+ pie|.+ pizza|.+ stew|.+ potato)$/;
+const CAT_ORDER=['Weapons','Armour','Jewellery','Capes','Ammo','Potions','Food','Runes','Teleports','Herbs & seeds','Skilling materials','Other'];
+// Equipment slot from the OSRS Wiki (data/slots.json); everything else by name.
+function catOf(id){
+ const sl=slots?.d?.[id];if(sl&&SLOT_CAT[sl])return SLOT_CAT[sl];
+ const n=(map[id]?.name||'').toLowerCase();
+ if(/ rune$|^(rune|pure|daeyalt) essence$/.test(n))return'Runes';
+ if(/teleport|tablet$|^ectophial$/.test(n))return'Teleports';
+ if(HERBS.test(n)||/ seeds?$|sapling$|^(compost|supercompost|ultracompost)$/.test(n))return'Herbs & seeds';
+ if(/\(\d\)$|\(unf\)$| potion| brew|restore|^antidote|^antivenom|^divine /.test(n))return'Potions';
+ if(FOOD.test(n))return'Food';
+ if(/ (logs|ore|bar|bones|ashes|plank|hide|leather|scales|shards?)$|^logs$|^coal$|^uncut |^raw |^(sapphire|emerald|ruby|diamond|dragonstone|onyx|zenyte)$|^(flax|bow string|soft clay|molten glass|bucket of sand|seaweed|giant seaweed|soda ash)$|essence$|^(feather|bird nest)/.test(n))return'Skilling materials';
+ return'Other';
+}
 async function loadClog(quiet){
  clogBusy=!quiet;clogErr='';if(!quiet)render();
  try{const r=await fetch('data/clog.json?'+Date.now(),{cache:'no-store'});
@@ -616,7 +644,7 @@ function vFriends(){
 }
 
 /* ---------- Today's plan ---------- */
-const fold=(k,title,body,teaser)=>body?`<details class="fold" data-fold="${k}" ${S.fold?.[k]?'':'open'}><summary>${title}${teaser?`<span class="sub">${teaser}</span>`:''}</summary>${body}</details>`:'';
+const fold=(k,title,body,teaser,shut)=>body?`<details class="fold" data-fold="${esc(k)}" ${(S.fold&&k in S.fold?S.fold[k]:shut)?'':'open'}><summary>${title}${teaser?`<span class="sub">${teaser}</span>`:''}</summary>${body}</details>`:'';
 function planCard(){
  const out=[];
  // XP goal most behind schedule
@@ -799,16 +827,32 @@ function render(){
  bindSearch('gs',id=>{$('#gs').dataset.id=id;$('#gn').value=map[id].name;if(latest[id]?.high)$('#gt').value=latest[id].high});
  if(a&&['minV'].includes(a)){const e=$('#'+a);if(e){e.focus();const v=e.value;e.value='';e.value=v}}
 }
+// Charts are interactive: drag or hover to read the value at any point.
+const CH=new Map();let CHN=0;
+function chartAt(el,clientX){
+ const c=CH.get(+el.dataset.ch);if(!c)return;const r=el.querySelector('svg').getBoundingClientRect();
+ const f=Math.min(1,Math.max(0,(clientX-r.left)/r.width)),t=c.t0+f*(c.t1-c.t0),P=c.pts;
+ let a=0,b=P.length-1;while(b-a>1){const m=(a+b)>>1;if(P[m].timestamp<t)a=m;else b=m}const p=Math.abs(P[a].timestamp-t)<Math.abs(P[b].timestamp-t)?P[a]:P[b];
+ const xf=(p.timestamp-c.t0)/(c.t1-c.t0||1),v=p.avgHighPrice||p.avgLowPrice,yf=(c.H-8-(v-c.lo)/(c.hi-c.lo||1)*(c.H-24))/c.H;
+ const ln=el.querySelector('.chl'),dot=el.querySelector('.chd'),tip=el.querySelector('.cht');
+ ln.style.left=dot.style.left=xf*100+'%';dot.style.top=yf*r.height+'px';ln.style.display=dot.style.display=tip.style.display='block';
+ const span=c.t1-c.t0,d=new Date(p.timestamp*1e3),ds=span<3*864e2?d.toLocaleString([], {dateStyle:'short',timeStyle:'short'}):d.toLocaleDateString([], {day:'numeric',month:'short',year:'numeric'});
+ const first=P[0].avgHighPrice||P[0].avgLowPrice,ch=v-first;
+ tip.innerHTML=`<div class="sub" style="margin:0">${esc(ds)}</div>`+(c.label?`<b class="gold">${fmt(Math.round(v))}</b>${c.label!=='Profit'&&first?` <span class="${cls(ch)}" style="font-size:12px">${ch>0?'+':''}${short(ch)} (${pct(ch/first*100)})</span>`:''}`:(p.avgHighPrice?`<div><span class="gold">${c.years?'Price':'Buy'}</span> <b>${fmt(Math.round(p.avgHighPrice))}</b></div>`:'')+(p.avgLowPrice&&!c.years?`<div><span style="color:#7fb2ff">Sell</span> <b>${fmt(Math.round(p.avgLowPrice))}</b></div>`:''));
+ const tw=tip.offsetWidth,px=xf*r.width;tip.style.left=Math.min(r.width-tw,Math.max(0,px-tw/2))+'px';
+}
+function chartOff(el){for(const k of ['.chl','.chd','.cht'])el.querySelector(k).style.display='none'}
 function chart(d,years,label){
  const pts=d.filter(p=>p.avgHighPrice||p.avgLowPrice);if(pts.length<2)return'<p class="sub">Not enough data.</p>';
  const W=600,H=200,vals=pts.flatMap(p=>[p.avgHighPrice,p.avgLowPrice]).filter(Boolean);
  const lo=Math.min(...vals),hi=Math.max(...vals),t0=pts[0].timestamp,t1=pts[pts.length-1].timestamp;
  const x=t=>(t-t0)/(t1-t0||1)*W,y=v=>H-8-(v-lo)/(hi-lo||1)*(H-24);
+ const ck=++CHN;CH.set(ck,{pts,t0,t1,lo,hi,H,label,years});if(CH.size>30)CH.delete(CH.keys().next().value);
  const line=(k,c)=>{let s='';for(const p of pts)if(p[k])s+=(s?'L':'M')+x(p.timestamp).toFixed(1)+' '+y(p[k]).toFixed(1);return `<path d="${s}" fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke"/>`};
  let tk='';if(years){const y0=new Date(t0*1e3).getFullYear()+1,y1=new Date(t1*1e3).getFullYear(),n=y1-y0+1,every=n>8?2:1;
   for(let y=y0;y<=y1;y++){const xx=x(new Date(y,0,1)/1e3);tk+=`<line x1="${xx}" x2="${xx}" y1="0" y2="${H}" stroke="#3a3124" vector-effect="non-scaling-stroke"/>`;}
   tk={svg:tk,lbl:Array.from({length:n},(_,i)=>y0+i).filter((y,i)=>i%every===0).map(y=>`<span style="position:absolute;left:${x(new Date(y,0,1)/1e3)/W*100}%;transform:translateX(-50%)">${y}</span>`).join('')}}
- return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Price chart">${tk.svg||''}${line('avgHighPrice','#ffb21f')}${line('avgLowPrice','#7fb2ff')}</svg>
+ return `<div class="ichart" data-ch="${ck}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label||'Price')} chart. Drag to see values.">${tk.svg||''}${line('avgHighPrice','#ffb21f')}${line('avgLowPrice','#7fb2ff')}</svg><i class="chl"></i><i class="chd"></i><div class="cht"></div></div>
  ${years?`<div class="sub" style="position:relative;height:18px;font-size:12px">${tk.lbl}</div>`:''}
  <div class="row sub">${label?`<span class="gold">■ ${label}</span>`:years?'<span class="gold">■ Guide price</span>':'<span class="gold">■ Buy</span><span style="color:#7fb2ff">■ Sell</span>'}<span style="flex:1"></span><span>Low ${short(lo)} · High ${short(hi)}</span></div>`;
 }
@@ -895,6 +939,7 @@ document.addEventListener('click',async e=>{
  if(id==='ntOff'){S.ntfy='';save();render();return}
  if(id==='ntCopy'){navigator.clipboard?.writeText(S.ntfy).then(()=>toast('Copied'),()=>toast('Could not copy'));return}
  if(id==='ntTest'){fetch('https://ntfy.sh/'+encodeURIComponent(S.ntfy),{method:'POST',body:'Test from OSRS tracker. Notifications work!',headers:{Title:'OSRS tracker'}}).then(r=>toast(r.ok?'Sent: check your phone':'ntfy error '+r.status),()=>toast('Could not reach ntfy'));return}
+ if(d('bkr')){S.bkR=d('bkr');save();render();return}
  if(id==='padd'){const pid=+$('#ps').dataset.id||idOf($('#ps').value),q=num($('#pq').value),p=num($('#pp').value);if(!pid||!q||!p){toast('Pick an item, quantity and price');return}S.port.push({id:pid,qty:q,price:p,t:Date.now()});save();render();return}
  if(id==='bkAdd'){const bid=+$('#bkS').dataset.id||idOf($('#bkS').value),q=num($('#bkQ').value||'1');if(!bid||!q){toast('Pick an item and amount');return}bankAdd(bid,q);save();snap();render();return}
  if(id==='bkPaste'){let t='';try{t=await navigator.clipboard.readText()}catch(err){toast('Could not read the clipboard. Paste it into "Import from text" instead.');return}importBank(t,true);return}
@@ -923,7 +968,10 @@ document.addEventListener('click',async e=>{
  if(id==='bcp'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('Backup copied')}catch(err){toast('Copy failed')}return}
  const o=t.closest('[data-open]');if(o&&o.dataset.open&&!t.closest('button,input')){openDetail(o.dataset.open)}
 });
-document.addEventListener('toggle',e=>{const k=e.target?.dataset?.fold;if(!k)return;S.fold=S.fold||{};const shut=!e.target.open;if(!!S.fold[k]===shut)return;if(shut)S.fold[k]=1;else delete S.fold[k];save()},true);
+for(const ev of ['pointerdown','pointermove'])document.addEventListener(ev,e=>{const el=e.target.closest?.('.ichart');if(el)chartAt(el,e.clientX)},{passive:true});
+for(const ev of ['pointerleave','pointercancel','pointerout'])document.addEventListener(ev,e=>{const el=e.target.closest?.('.ichart');if(el&&!el.contains(e.relatedTarget))chartOff(el)},true);
+document.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){const el=e.target.closest?.('.ichart');if(el)setTimeout(()=>chartOff(el),2500)}});
+document.addEventListener('toggle',e=>{const k=e.target?.dataset?.fold;if(!k)return;S.fold=S.fold||{};const shut=e.target.open?0:1;if(S.fold[k]===shut)return;S.fold[k]=shut;save()},true);
 document.addEventListener('change',e=>{
  const id=e.target.id;
  if(id==='cSk'){S.calcSkill=e.target.value;S.calcXp=null;S.calcTarget=null;save();render()}
@@ -956,7 +1004,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='frN')
  try{petInfo=JSON.parse(localStorage.getItem('osrs-petinfo'))}catch(e){}
  render();
  // These don't need item prices, so start them first.
- loadClog(true);loadMmg();mergeServer();
+ loadClog(true);loadMmg();mergeServer();loadSlots();
  if(S.rsn)loadAcc(acc?.updatedAt&&Date.now()-new Date(acc.updatedAt)>36e5);
  syncPull();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();loadClog(true)}});

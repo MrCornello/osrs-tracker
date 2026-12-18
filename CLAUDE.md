@@ -18,6 +18,7 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
   - `clog.json`, `pet-hours.json` come from TempleOSRS (it has no CORS, so the browser can't fetch it directly).
   - `mmg.json` comes from the OSRS Wiki money making guide, built by `scripts/mmg.py`.
   - `rsn.txt` holds the username the workflow fetches.
+  - `slots.json` maps item ids to equipment slots, from the OSRS Wiki bucket API (`scripts/cats.py`). The bank uses it for its sections; other sections are matched by item name in `catOf()`.
 - `scripts/mmg.py`: parses the wiki guide table into `data/mmg.json`.
 - `scripts/server.py`: reads the sync Gist, sends price alerts to ntfy and saves a daily bank value into the Gist file `osrs-tracker-server.json`.
 - `.github/workflows/temple.yml`: runs every 3 h. Fetches the TempleOSRS and wiki data and commits it if it changed.

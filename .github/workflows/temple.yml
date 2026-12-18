@@ -25,6 +25,10 @@ jobs:
             "https://oldschool.runescape.wiki/api.php?action=parse&page=Money_making_guide&prop=text&format=json&formatversion=2" -o /tmp/mmg.json
           python3 -I scripts/mmg.py /tmp/mmg.json data/mmg.json
 
+      - name: Fetch equipment slots from the OSRS Wiki
+        continue-on-error: true
+        run: python3 -I scripts/cats.py data/slots.json
+
       - name: Fetch collection log and pet times
         run: |
           RSN=$(head -n1 data/rsn.txt 2>/dev/null | tr -d '\r' | xargs || true)
