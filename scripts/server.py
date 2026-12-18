@@ -1,6 +1,6 @@
 # Runs in GitHub Actions: sends price alerts through ntfy and saves a daily bank value.
 # Reads the app's sync Gist with the GIST_TOKEN secret and writes osrs-tracker-server.json next to it.
-import json, os, sys, time, datetime, urllib.request
+import json, os, sys, time, datetime, urllib.request, urllib.error, urllib.parse
 
 FN, SFN = 'osrs-tracker-data.json', 'osrs-tracker-server.json'
 GH = os.environ.get('GH_API', 'https://api.github.com')
@@ -93,4 +93,7 @@ if __name__ == '__main__':
     try:
         main()
     except urllib.error.HTTPError as e:
-        sys.exit(f'HTTP {e.code} from {e.url}: {e.read()[:200]!r}')
+        # Only the host: the full URL holds the Gist id or ntfy topic, and Actions logs are public.
+        sys.exit(f'HTTP {e.code} from {urllib.parse.urlsplit(e.url).hostname}')
+    except urllib.error.URLError as e:
+        sys.exit(f'Network error: {type(e.reason).__name__}')
