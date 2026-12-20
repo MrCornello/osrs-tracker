@@ -118,6 +118,7 @@ function clean(o){
  arr('bankHist',x=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(x.d))return false;x.v=N(x.v)});
  arr('goals',x=>{x.target=N(x.target)});
  arr('xpGoals',x=>{if(!/^[a-z_]+$/.test(x.skill))return false;x.level=N(x.level);x.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''});
+ if('cmp' in o)o.cmp=Array.isArray(o.cmp)?o.cmp.filter(x=>Number.isInteger(x)&&x>0).slice(0,6):[];
  for(const k of ['groups','friends'])if(k in o)o[k]=Array.isArray(o[k])?o[k].filter(x=>typeof x==='string'):[];
  if('limits' in o&&(typeof o.limits!=='object'||!o.limits))o.limits={};
  if('ntfy' in o&&!/^[A-Za-z0-9_-]{0,64}$/.test(o.ntfy||''))o.ntfy='';
@@ -242,10 +243,41 @@ const subOf=t=>SUBS[t].some(x=>x[0]===S.sub[t])?S.sub[t]:SUBS[t][0][0];
 function subNav(t){return `<div class="chips" style="margin-top:8px">${SUBS[t].map(([k,l])=>`<button class="chip ${k===subOf(t)?'on':''}" data-sub="${t}:${k}">${l}</button>`).join('')}</div>`}
 function nav(){$('#nav').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}
 
+const CMP_COL=['#ffb21f','#7fb2ff','#4cc76b','#ef5a4c','#c78bff','#5fd3d3'];
+const CMP_R={'7':['1W','1h'],'30':['1M','6h'],'182':['6M','24h'],'365':['1Y','24h'],'all':['All','hist']};
+// Points for one item over the chosen period: [{t (seconds), v (gp)}]. Loads data if missing.
+const cmpBusy=new Set();
+function cmpPts(id,R){
+ const [,st]=CMP_R[R];let raw;
+ if(st==='hist'){const h=hist[id];if(!h){getHist(id);return null}if(h.loading)return null;if(h.err)return[];raw=h.d.map(p=>({t:p.timestamp,v:p.avgHighPrice}))}
+ else{const k=id+'_'+st,c=ts[k];if(!c){if(!cmpBusy.has(k)){cmpBusy.add(k);getTs(id,st).finally(()=>setTimeout(()=>cmpBusy.delete(k),3e4))}return null}const cut=Date.now()/1e3-R*864e2;raw=c.d.filter(p=>p.timestamp>=cut).map(p=>({t:p.timestamp,v:hmid(p)}))}
+ return raw.filter(p=>p.v>0);
+}
+function vCompare(){
+ const ids=[...new Set(S.watch.map(w=>w.id))];if(ids.length<2)return'';
+ let sel=(S.cmp||[]).filter(id=>ids.includes(id));if(!S.cmp)sel=ids.slice(0,4);
+ const R=CMP_R[S.cmpR]?S.cmpR:'30';
+ const chips=`<div class="chips">${ids.map(id=>{const i=sel.indexOf(id);return `<button class="chip ${i>=0?'on':''}" data-cmp="${id}" style="${i>=0?`background:${CMP_COL[i]};border-color:${CMP_COL[i]};color:#1b1610`:''}">${esc(map[id]?.name||id)}</button>`}).join('')}</div>`;
+ const per=`<div class="chips">${Object.entries(CMP_R).map(([k,[l]])=>`<button class="chip ${k===R?'on':''}" data-cmpr="${k}">${l}</button>`).join('')}</div>`;
+ if(!sel.length)return per+chips+'<p class="sub">Pick up to 6 items to compare.</p>';
+ const series=[];let wait=false;
+ sel.forEach((id,i)=>{const P=cmpPts(id,R);if(P==null){wait=true;return}if(P.length<2)return;const b=P[0].v;series.push({id,name:map[id]?.name||String(id),col:CMP_COL[i],pts:P.map(p=>({t:p.t,v:p.v,pc:(p.v-b)/b*100}))})});
+ if(!series.length)return per+chips+`<p class="sub">${wait?'Loading prices…':'Not enough price data for this period.'}</p>`;
+ const W=600,H=200,t0=Math.min(...series.map(x=>x.pts[0].t)),t1=Math.max(...series.map(x=>x.pts[x.pts.length-1].t));
+ const all=series.flatMap(x=>x.pts.map(p=>p.pc)),lo=Math.min(0,...all),hi=Math.max(0,...all);
+ const X=t=>(t-t0)/(t1-t0||1)*W,Y=v=>H-8-(v-lo)/(hi-lo||1)*(H-24);
+ const ck=++CHN;CH.set(ck,{multi:1,series,t0,t1});if(CH.size>30)CH.delete(CH.keys().next().value);
+ const lines=series.map(x=>`<path d="${x.pts.map((p,i)=>(i?'L':'M')+X(p.t).toFixed(1)+' '+Y(p.pc).toFixed(1)).join('')}" fill="none" stroke="${x.col}" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('');
+ const best=[...series].sort((a,b)=>b.pts[b.pts.length-1].pc-a.pts[a.pts.length-1].pc);
+ return `${per}${chips}<div class="ichart" data-ch="${ck}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Price comparison chart. Drag to see values."><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="#3a3124" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>${lines}</svg><i class="chl"></i><div class="cht"></div></div>
+ <div class="sub" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px">${best.map(x=>{const e=x.pts[x.pts.length-1].pc;return `<span><span style="color:${x.col}">■</span> ${esc(x.name)} <b class="${cls(e)}">${pct(e)}</b></span>`}).join('')}${wait?'<span>Loading…</span>':''}</div>
+ <p class="sub">Change in % since the start of the period, so cheap and expensive items compare fairly. Drag across the graph to see each item on a date.</p>`;
+}
 function vWatch(){
  const gs=['All',...S.groups];
  const list=S.watch.filter(w=>group==='All'||w.group===group);
  return `${searchBox('ws','Search item to add…')}
+ ${S.watch.length>1?fold('cmp','Compare prices',vCompare()):''}
  <div class="chips">${gs.map(g=>`<button class="chip ${g===group?'on':''}" data-group="${esc(g)}">${esc(g)}</button>`).join('')}</div>
  ${list.length?'':'<p class="sub">No items here yet. Search above to add one.</p>'}
  ${list.map(w=>{const l=latest[w.id]||{},ch=changes(w.id),mg=l.high&&l.low?l.high-l.low-tax(l.high,w.id):null;
@@ -830,7 +862,7 @@ function render(){
 // Charts are interactive: drag or hover to read the value at any point.
 const CH=new Map();let CHN=0;
 function chartAt(el,clientX){
- const c=CH.get(+el.dataset.ch);if(!c)return;const r=el.querySelector('svg').getBoundingClientRect();
+ const c=CH.get(+el.dataset.ch);if(!c)return;const r=el.querySelector('svg').getBoundingClientRect();if(c.multi)return multiAt(el,c,r,clientX);
  const f=Math.min(1,Math.max(0,(clientX-r.left)/r.width)),t=c.t0+f*(c.t1-c.t0),P=c.pts;
  let a=0,b=P.length-1;while(b-a>1){const m=(a+b)>>1;if(P[m].timestamp<t)a=m;else b=m}const p=Math.abs(P[a].timestamp-t)<Math.abs(P[b].timestamp-t)?P[a]:P[b];
  const xf=(p.timestamp-c.t0)/(c.t1-c.t0||1),v=p.avgHighPrice||p.avgLowPrice,yf=(c.H-8-(v-c.lo)/(c.hi-c.lo||1)*(c.H-24))/c.H;
@@ -841,7 +873,16 @@ function chartAt(el,clientX){
  tip.innerHTML=`<div class="sub" style="margin:0">${esc(ds)}</div>`+(c.label?`<b class="gold">${fmt(Math.round(v))}</b>${c.label!=='Profit'&&first?` <span class="${cls(ch)}" style="font-size:12px">${ch>0?'+':''}${short(ch)} (${pct(ch/first*100)})</span>`:''}`:(p.avgHighPrice?`<div><span class="gold">${c.years?'Price':'Buy'}</span> <b>${fmt(Math.round(p.avgHighPrice))}</b></div>`:'')+(p.avgLowPrice&&!c.years?`<div><span style="color:#7fb2ff">Sell</span> <b>${fmt(Math.round(p.avgLowPrice))}</b></div>`:''));
  const tw=tip.offsetWidth,px=xf*r.width;tip.style.left=Math.min(r.width-tw,Math.max(0,px-tw/2))+'px';
 }
-function chartOff(el){for(const k of ['.chl','.chd','.cht'])el.querySelector(k).style.display='none'}
+function multiAt(el,c,r,clientX){
+ const f=Math.min(1,Math.max(0,(clientX-r.left)/r.width)),t=c.t0+f*(c.t1-c.t0);
+ const near=P=>{let a=0,b=P.length-1;while(b-a>1){const m=(a+b)>>1;if(P[m].t<t)a=m;else b=m}return Math.abs(P[a].t-t)<Math.abs(P[b].t-t)?P[a]:P[b]};
+ const rows=c.series.map(x=>({x,p:near(x.pts)})).sort((a,b)=>b.p.pc-a.p.pc);
+ const ln=el.querySelector('.chl'),tip=el.querySelector('.cht');ln.style.left=f*100+'%';ln.style.display=tip.style.display='block';
+ const d=new Date(t*1e3),ds=c.t1-c.t0<3*864e2?d.toLocaleString([], {dateStyle:'short',timeStyle:'short'}):d.toLocaleDateString([], {day:'numeric',month:'short',year:'numeric'});
+ tip.innerHTML=`<div class="sub" style="margin:0">${esc(ds)}</div>`+rows.map(({x,p})=>`<div><span style="color:${x.col}">■</span> ${esc(x.name)} <b class="${cls(p.pc)}">${pct(p.pc)}</b> <span class="sub" style="font-size:12px">${short(p.v)}</span></div>`).join('');
+ const tw=tip.offsetWidth,px=f*r.width;tip.style.left=(px+tw+12>r.width?Math.max(0,px-tw-8):px+8)+'px';
+}
+function chartOff(el){for(const k of ['.chl','.chd','.cht']){const e=el.querySelector(k);if(e)e.style.display='none'}}
 function chart(d,years,label){
  const pts=d.filter(p=>p.avgHighPrice||p.avgLowPrice);if(pts.length<2)return'<p class="sub">Not enough data.</p>';
  const W=600,H=200,vals=pts.flatMap(p=>[p.avgHighPrice,p.avgLowPrice]).filter(Boolean);
@@ -863,7 +904,7 @@ async function getHist(id){
   const o=await r.json(),a=Object.values(o).find(Array.isArray)||[];
   hist[id]={d:a.filter(p=>p.price).map(p=>({timestamp:p.timestamp>1e12?p.timestamp/1e3:p.timestamp,avgHighPrice:p.price}))};
  }catch(e){hist[id]={err:e.message}}
- if(detail===id)renderDetail();
+ if(detail===id)renderDetail();else if(tab==='watch')render();
 }
 function histView(id){
  const h=hist[id];if(!h||h.loading){getHist(id);return'<p class="sub">Loading full price history…</p>'}
@@ -939,6 +980,8 @@ document.addEventListener('click',async e=>{
  if(id==='ntOff'){S.ntfy='';save();render();return}
  if(id==='ntCopy'){navigator.clipboard?.writeText(S.ntfy).then(()=>toast('Copied'),()=>toast('Could not copy'));return}
  if(id==='ntTest'){fetch('https://ntfy.sh/'+encodeURIComponent(S.ntfy),{method:'POST',body:'Test from OSRS tracker. Notifications work!',headers:{Title:'OSRS tracker'}}).then(r=>toast(r.ok?'Sent: check your phone':'ntfy error '+r.status),()=>toast('Could not reach ntfy'));return}
+ if(d('cmp')){const id=+d('cmp');let a=S.cmp?[...S.cmp]:S.watch.map(w=>w.id).slice(0,4);if(a.includes(id))a=a.filter(x=>x!==id);else if(a.length>=6){toast('Compare up to 6 items');return}else a.push(id);S.cmp=a;save();render();return}
+ if(d('cmpr')){S.cmpR=d('cmpr');save();render();return}
  if(d('bkr')){S.bkR=d('bkr');save();render();return}
  if(id==='padd'){const pid=+$('#ps').dataset.id||idOf($('#ps').value),q=num($('#pq').value),p=num($('#pp').value);if(!pid||!q||!p){toast('Pick an item, quantity and price');return}S.port.push({id:pid,qty:q,price:p,t:Date.now()});save();render();return}
  if(id==='bkAdd'){const bid=+$('#bkS').dataset.id||idOf($('#bkS').value),q=num($('#bkQ').value||'1');if(!bid||!q){toast('Pick an item and amount');return}bankAdd(bid,q);save();snap();render();return}
