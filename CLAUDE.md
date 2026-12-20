@@ -9,6 +9,9 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
 - **Never commit secrets.** The GitHub sync token lives only in each device's localStorage and in the repo secret `GIST_TOKEN`.
 - The UI is in English; the owner usually writes in Danish.
 - Always `git pull` before pushing: the workflows commit to `main` every few hours.
+- **New API host?** Add it to the Content-Security-Policy meta tag at the top of `index.html` (`connect-src`, or `img-src` for images), or the browser blocks it.
+- Don't edit `data/` by hand: the workflow overwrites it.
+- Saved data must stay backward compatible: old `S` shapes in localStorage and the Gist must still load.
 
 ## Files
 - `index.html`: the whole app (CSS + one `<script>`). All code is inside a `{ … }` block, so functions are not on `window`.
