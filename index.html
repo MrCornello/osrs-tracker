@@ -76,6 +76,11 @@ td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
 td.n,th.n{text-align:right}
 .err{color:var(--down)}
 .x{background:none;border:0;color:var(--dim);font-size:22px;min-width:44px;min-height:44px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.scroll table{min-width:420px}
+.wl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 16px;margin-top:6px}
+.wl .row{flex-wrap:nowrap;padding:2px 0}
+.item .r .btn{margin-top:6px}
 </style>
 </head>
 <body>
@@ -288,7 +293,7 @@ function vMovers(){
  const minV=S.minVol??500,rows=[];
  for(const id in h1){const a=hmid(h1[id]),b=hmid(h1old[id]);if(!a||!b||a<100||b<100||vol(id)<minV||!map[id])continue;rows.push([id,(a-b)/b*100,a])}
  rows.sort((x,y)=>moverDir==='up'?y[1]-x[1]:x[1]-y[1]);
- return `<h2>Biggest movers (last hour vs. 24h earlier)</h2><p class="sub">Items worth 100 gp or more.</p>
+ return `<h2>Biggest movers</h2><p class="sub">Last hour's average price against the same hour yesterday, for items worth 100 gp or more.</p>
  <div class="row"><button class="chip ${moverDir==='up'?'on':''}" data-mdir="up">Risers</button><button class="chip ${moverDir==='down'?'on':''}" data-mdir="down">Fallers</button>
  <label class="sub row" style="flex:1;justify-content:flex-end">Min. volume/h <input id="minV" type="number" inputmode="numeric" value="${minV}" style="width:110px"></label></div>
  ${h1ts&&!Object.keys(h1old).length?'<p class="sub">Loading 24h comparison…</p>':''}
@@ -304,7 +309,7 @@ function tradeStats(){
  <div class="grid"><div class="stat"><span>Last 7 days</span><b class="${cls(sum(p=>now-p.sold.t<7*864e5))}">${short(sum(p=>now-p.sold.t<7*864e5))}</b></div><div class="stat"><span>Last 30 days</span><b class="${cls(sum(p=>now-p.sold.t<30*864e5))}">${short(sum(p=>now-p.sold.t<30*864e5))}</b></div><div class="stat"><span>All time</span><b class="${cls(sum(()=>1))}">${short(sum(()=>1))}</b></div><div class="stat"><span>Trades</span><b>${sold.length}</b></div></div>
  <div class="grid" style="margin-top:8px"><div class="stat"><span>Best trade</span><b class="${cls(realized(by[0]))}">${esc(map[by[0].id]?.name)}</b><span>${short(realized(by[0]))}</span></div><div class="stat"><span>Worst trade</span><b class="${cls(realized(by[by.length-1]))}">${esc(map[by[by.length-1].id]?.name)}</b><span>${short(realized(by[by.length-1]))}</span></div></div>
  ${flipExtra(sold)}
- <h2>Latest trades</h2><table style="margin-top:8px"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Buy</th><th class="n">Sell</th><th class="n">Profit</th><th></th></tr></thead><tbody>${[...sold].reverse().slice(0,30).map(p=>`<tr><td>${esc(map[p.id]?.name)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${short(p.price)}</td><td class="n">${short(p.sold.price)}</td><td class="n ${cls(realized(p))}">${short(realized(p))}</td><td><button class="x" style="min-height:28px" data-pdel="${p.i}" aria-label="Delete">×</button></td></tr>`).join('')}</tbody></table>`;
+ <h2>Latest trades</h2><div class="scroll"><table style="margin-top:8px"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Buy</th><th class="n">Sell</th><th class="n">Profit</th><th></th></tr></thead><tbody>${[...sold].reverse().slice(0,30).map(p=>`<tr><td>${esc(map[p.id]?.name)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${short(p.price)}</td><td class="n">${short(p.sold.price)}</td><td class="n ${cls(realized(p))}">${short(realized(p))}</td><td><button class="x" style="min-height:28px" data-pdel="${p.i}" aria-label="Delete">×</button></td></tr>`).join('')}</tbody></table></div>`;
 }
 function flipExtra(sold){
  const per={};for(const p of sold){const o=per[p.id]=per[p.id]||{id:p.id,n:0,pr:0,cost:0,hold:0};o.n++;o.pr+=realized(p);o.cost+=p.price*p.qty;o.hold+=Math.max(0,p.sold.t-(p.t||p.sold.t))}
@@ -314,7 +319,7 @@ function flipExtra(sold){
  const hT=ms=>ms<36e5?Math.round(ms/6e4)+' min':ms<864e5*2?(ms/36e5).toFixed(1)+' h':(ms/864e5).toFixed(1)+' days';
  return `<div class="grid" style="margin-top:8px"><div class="stat"><span>Win rate</span><b>${Math.round(win/sold.length*100)}%</b><span>${win} of ${sold.length} in profit</span></div><div class="stat"><span>Avg. time held</span><b>${hT(hold)}</b></div></div>
  ${pts.length>1?`<h2>Total profit over time</h2>${chart(pts,false,'Profit')}`:''}
- <h2>Profit per item</h2><table><thead><tr><th>Item</th><th class="n">Flips</th><th class="n">Profit</th><th class="n">ROI</th><th class="n">Held</th></tr></thead><tbody>${rows.slice(0,20).map(o=>`<tr><td>${esc(map[o.id]?.name)}</td><td class="n">${o.n}</td><td class="n ${cls(o.pr)}">${short(o.pr)}</td><td class="n ${cls(o.pr)}">${o.cost?pct(o.pr/o.cost*100):'–'}</td><td class="n">${hT(o.hold/o.n)}</td></tr>`).join('')}</tbody></table>
+ <h2>Profit per item</h2><div class="scroll"><table><thead><tr><th>Item</th><th class="n">Flips</th><th class="n">Profit</th><th class="n">ROI</th><th class="n">Held</th></tr></thead><tbody>${rows.slice(0,20).map(o=>`<tr><td>${esc(map[o.id]?.name)}</td><td class="n">${o.n}</td><td class="n ${cls(o.pr)}">${short(o.pr)}</td><td class="n ${cls(o.pr)}">${o.cost?pct(o.pr/o.cost*100):'–'}</td><td class="n">${hT(o.hold/o.n)}</td></tr>`).join('')}</tbody></table></div>
  <div class="row" style="margin-top:8px"><button class="btn alt sm" id="tCsv">Export trades (CSV)</button></div>`;
 }
 function tradesCsv(){
@@ -377,18 +382,18 @@ function vBank(){
  const pts=h.map(x=>({timestamp:new Date(x.d+'T12:00').getTime()/1e3,avgHighPrice:x.v}));
  return `<h2>My bank</h2>
  <div class="grid"><div class="stat"><span>Total value</span><b class="gold">${short(total)}</b></div><div class="stat"><span>Since last day</span><b class="${cls(total-prev)}">${prev?short(total-prev):'–'}</b></div><div class="stat"><span>Since start</span><b class="${cls(total-first)}">${first?pct((total-first)/first*100):'–'}</b></div><div class="stat"><span>Different items</span><b>${S.bank.length}</b></div></div>
+ <div class="card"><div class="row"><b style="flex:1">Sync from RuneLite</b><button class="btn" id="bkPaste">Paste &amp; replace bank</button>${S.bankPrev?'<button class="btn alt" id="bkUndo">Undo last import</button>':''}</div>
+ ${S.bankSynced?`<p class="sub" style="margin:6px 0 0">Last import ${new Date(S.bankSynced).toLocaleString([], {dateStyle:'short',timeStyle:'short'})}</p>`:''}
+ <details ${S.bankSynced?'':'open'}><summary class="sub" style="margin-top:6px;cursor:pointer">How to copy your bank</summary><p class="sub">Install <b>Bank Memory</b> from the RuneLite Plugin Hub and open your bank in-game. In the plugin's side panel, right-click your bank and choose <b>Copy item data to clipboard</b>. If you copy on a Mac signed in to the same Apple ID as your iPhone, Universal Clipboard brings it across. Then tap <b>Paste &amp; replace bank</b>.</p></details></div>
  ${moversBank()}
- ${pts.length>1?`<h2>Bank value over time</h2><div class="chips">${[['30','1M'],['90','3M'],['365','1Y'],['all','All']].map(([k,l])=>`<button class="chip ${(S.bkR||'all')===k?'on':''}" data-bkr="${k}">${l}</button>`).join('')}</div>${(()=>{const R=S.bkR||'all',cut=R==='all'?0:Date.now()/1e3-R*864e2,q=pts.filter(p=>p.timestamp>=cut);return q.length>1?chart(q,false,'Bank value'):'<p class="sub">Not enough data in this period yet.</p>'})()}`:'<p class="sub">A value graph builds up here: one point is saved per day you open the app.</p>'}
+ ${pts.length>1?`<h2>Bank value over time</h2><div class="chips">${[['30','1M'],['90','3M'],['365','1Y'],['all','All']].map(([k,l])=>`<button class="chip ${(S.bkR||'all')===k?'on':''}" data-bkr="${k}">${l}</button>`).join('')}</div>${(()=>{const R=S.bkR||'all',cut=R==='all'?0:Date.now()/1e3-R*864e2,q=pts.filter(p=>p.timestamp>=cut);return q.length>1?chart(q,false,'Bank value'):'<p class="sub">Not enough data in this period yet.</p>'})()}`:'<p class="sub">The app saves your bank value once a day, and a graph of it starts here after the second day.</p>'}
  <div class="card">${searchBox('bkS','Add item…')}<div class="row" style="margin-top:8px"><input id="bkQ" type="text" inputmode="decimal" placeholder="Amount (e.g. 250, 1.5k, 2m)" style="flex:1"><button class="btn" id="bkAdd">Add</button></div></div>
  <div class="card row"><span class="item" style="grid-template-columns:36px minmax(0,1fr);flex:1;cursor:default"><img onerror="this.style.visibility='hidden'" src="${icon(idOf('Coins')||995)}" alt=""><span class="name">Coins</span></span><input id="cash" type="text" inputmode="decimal" value="${+S.cash||0}" style="width:140px" aria-label="Coins"></div>
  ${bankSections(items,total)}
- <div class="card"><b>Sync from RuneLite</b><p class="sub">Install <b>Bank Memory</b> from the RuneLite Plugin Hub and open your bank in-game. In its side panel, right-click your bank → <b>Copy item data to clipboard</b>. On a Mac, the copy reaches your iPhone by itself (Universal Clipboard, same Apple ID). Then tap:</p>
- <div class="row"><button class="btn" id="bkPaste">Paste &amp; replace bank</button>${S.bankPrev?'<button class="btn alt" id="bkUndo">Undo last import</button>':''}</div>
- ${S.bankSynced?`<p class="sub">Last import ${new Date(S.bankSynced).toLocaleString([], {dateStyle:'short',timeStyle:'short'})}</p>`:''}</div>
  <details class="card"><summary><b>Import from text</b></summary>
- <p class="sub">Paste a list, one item per line, e.g. <code>Old school bond, 2</code> · <code>250 x Shark</code> · <code>Rune platebody 3</code>. Tab-separated exports (e.g. from a RuneLite bank plugin) and JSON with id + quantity also work.</p>
+ <p class="sub">Paste one item per line, like <code>Old school bond, 2</code>, <code>250 x Shark</code> or <code>Rune platebody 3</code>. Tab-separated exports (from a RuneLite bank plugin, for example) and JSON with an id and quantity work too.</p>
  <textarea id="bkTxt" rows="5"></textarea>
- <label class="row sub" style="margin:8px 0"><input type="checkbox" id="bkRep" style="width:auto"> Replace my whole bank (otherwise amounts are added)</label>
+ <label class="row sub" style="margin:8px 0"><input type="checkbox" id="bkRep" style="width:auto"> Replace my whole bank (leave unticked to add to what's there)</label>
  <button class="btn" id="bkGo">Import</button></details>
 `;
 }
@@ -430,7 +435,7 @@ function vAccount(){
  ${Object.entries(sk).filter(([k])=>k!=='overall').map(([k,v])=>{const gx=gs[k]?.experience?.gained,gl=gs[k]?.level?.gained;return `<tr><td>${esc(cap(k))}</td><td class="n">${fmt(v.level)}${gl>0?` <span class="up">+${gl}</span>`:''}</td><td class="n">${short(v.experience)}</td><td class="n ${gx>0?'up':''}">${gx>0?'+'+short(gx):'–'}</td></tr>`}).join('')}
  </tbody></table>
  ${bosses.length?`<h2>Boss kills</h2><table><tbody>${bosses.map(b=>`<tr><td>${esc(cap(b.metric))}</td><td class="n">${fmt(b.kills)}</td></tr>`).join('')}</tbody></table>`:''}
- <p class="sub">Data from Wise Old Man (wiseoldman.net), which reads the official hiscores. Tap Update to fetch your newest stats from the hiscores. Your account must be on the hiscores.</p>`
+ <p class="sub">Stats come from Wise Old Man (wiseoldman.net), which reads the official hiscores, so your account needs to be on them. Tap Update to pull your latest stats.</p>`
  :'<p class="sub">Enter your username and tap Load to see your levels, XP and progress.</p>'}`;
 }
 function moversBank(){
@@ -438,11 +443,12 @@ function moversBank(){
  if(!r.length)return'';
  r.sort((a,b)=>b.d-a.d);const tot=r.reduce((a,b)=>a+b.d,0);
  const li=x=>`<div class="row" data-open="${x.id}" style="cursor:pointer"><span style="flex:1" class="name">${esc(map[x.id]?.name)}</span><b class="${cls(x.d)}">${x.d>0?'+':''}${short(x.d)}</b></div>`;
+ const up=r.filter(x=>x.d>0).slice(0,3),dn=r.filter(x=>x.d<0).reverse().slice(0,3);
  return `<div class="card"><div class="row"><b style="flex:1">Last 24h</b><b class="${cls(tot)}">${tot>0?'+':''}${short(tot)}</b></div>
- <div class="grid" style="margin-top:6px"><div><div class="sub">Winners</div>${r.filter(x=>x.d>0).slice(0,3).map(li).join('')||'<div class="sub">–</div>'}</div><div><div class="sub">Losers</div>${r.filter(x=>x.d<0).reverse().slice(0,3).map(li).join('')||'<div class="sub">–</div>'}</div></div></div>`;
+ <div class="wl">${up.length?`<div><div class="sub">Up</div>${up.map(li).join('')}</div>`:''}${dn.length?`<div><div class="sub">Down</div>${dn.map(li).join('')}</div>`:''}</div></div>`;
 }
 function vGoals(){const total=bankVal();return `<h2>Goals</h2>
-  <p class="sub">Progress = total bank value incl. coins = <b class="gold">${short(total)}</b></p>
+  <p class="sub">Goals track your whole bank value, coins included: <b class="gold">${short(total)}</b></p>
  ${S.goals.map((g,i)=>{const p=Math.min(100,total/g.target*100);return `<div class="card"><div class="row"><b style="flex:1">${esc(g.name)}</b><span class="sub">${short(total)} / ${short(g.target)}</span><button class="x" data-gdel="${i}" aria-label="Delete goal">×</button></div><div class="bar"><i style="width:${p}%"></i></div><div class="sub">${p.toFixed(1)}%${g.id&&latest[g.id]?' · live price '+short(latest[g.id].high):''}</div></div>`}).join('')}
  <div class="card">${searchBox('gs','Goal item (sets target to its price)…')}<div class="row" style="margin-top:8px"><input id="gn" placeholder="Goal name" style="flex:2"><input id="gt" type="text" inputmode="decimal" placeholder="Target gp (e.g. 50m)" style="flex:1"><button class="btn" id="gadd">Add</button></div></div>`}
 
@@ -474,7 +480,7 @@ function vCalc(){
  <label class="sub">Target level<input id="cTl" type="number" inputmode="numeric" value="${tl}"></label>
  <label class="sub">XP multiplier<input id="cM" type="text" inputmode="decimal" value="${m}"></label></div>
  <div class="grid" style="margin-top:8px"><div class="stat"><span>Level now</span><b>${cl}</b></div><div class="stat"><span>XP left to ${tl}</span><b class="gold">${fmt(left)}</b></div></div>
- <p class="sub">Multiplier: e.g. 3.5 for bones on a gilded altar. Cost = parts at instant-buy minus product sold at instant-sell after tax (negative = profit).</p>
+ <p class="sub">Set the multiplier for XP bonuses, like 3.5 for bones on a gilded altar. Cost is what the parts cost at the instant-buy price, minus what the product sells for at the instant-sell price after tax. A negative cost means you make money.</p>
  ${acts.length?`<table><thead><tr><th>Action</th><th class="n">XP</th><th class="n">Needed</th><th class="n">Cost each</th><th class="n">Total</th></tr></thead><tbody>${acts.map(a=>{const xp=a[1]*m,n=Math.ceil(left/xp),{c,miss}=costOf(a[2],a[3]);return `<tr><td>${esc(a[0])}${miss.length?' <span class="err">?</span>':''}</td><td class="n">${+xp.toFixed(1)}</td><td class="n">${fmt(n)}</td><td class="n ${cls(-c)}">${fmt(c)}</td><td class="n ${cls(-c)}">${short(c*n)}</td></tr>`}).join('')}</tbody></table>`:'<p class="sub">No preset actions for this skill. Add your own below.</p>'}
  <details class="card"><summary><b>Add your own action</b></summary>
  <input id="caN" placeholder="Name, e.g. Mahogany homes" style="margin:8px 0"><input id="caX" type="text" inputmode="decimal" placeholder="XP per action">
@@ -515,9 +521,9 @@ function vFlips(){
  const active=Object.keys(S.limits).map(id=>({id,...usedLimit(id)})).filter(x=>x.used);
  return `<h2>Best flips right now</h2>
  <div class="grid"><label class="sub">Cash to flip with<input id="fCash" type="text" inputmode="decimal" value="${cash}"></label><label class="sub">Min. volume/h<input id="fVol" type="number" inputmode="numeric" value="${minV}"></label></div>
- <p class="sub">Based on last-hour average prices. Buy around the average instant-sell price, sell around the average instant-buy price. Profit is after GE tax, for as many as your cash, the 4h buy limit and last hour's volume allow. Margins move fast. Check volume before buying.</p>
+ <p class="sub">Prices are last-hour averages: buy near the instant-sell price and sell near the instant-buy price. Profit is after GE tax, for as many as your cash, the 4-hour buy limit and last hour's volume allow. Margins move fast, so check the volume before you buy.</p>
  ${active.length?`<div class="card"><b>Buy limit timers</b>${active.map(a=>`<div class="row"><span style="flex:1">${esc(map[a.id]?.name)}</span><span class="sub">${fmt(a.used)}/${fmt(map[a.id]?.limit)} · resets in ${hm(a.reset-Date.now())}</span></div>`).join('')}</div>`:''}
- ${rows.length?rows.map(f=>`<div class="card item" data-open="${f.id}"><img onerror="this.style.visibility='hidden'" src="${icon(f.id)}" alt=""><div><div class="name">${esc(map[f.id].name)}</div><div class="sub">Buy ~${short(f.buy)} → sell ~${short(f.sell)} · ${fmt(f.q)}× · ROI ${pct(f.roi)} · vol ${short(vol(f.id))}/h</div></div><div class="r"><div class="big up">${short(f.p)}</div><button class="btn alt sm" data-bought="${f.id}:${f.q}:${Math.round(f.buy)}">Bought</button></div></div>`).join(''):'<p class="sub">Nothing matches. Add cash or lower the minimum volume.</p>'}`;
+ ${rows.length?rows.map(f=>`<div class="card item" data-open="${f.id}"><img onerror="this.style.visibility='hidden'" src="${icon(f.id)}" alt=""><div><div class="name">${esc(map[f.id].name)}</div><div class="sub">${fmt(f.q)}× · buy ~${short(f.buy)} → sell ~${short(f.sell)}</div><div class="sub">ROI ${pct(f.roi)} · ${short(vol(f.id))} traded/h</div></div><div class="r"><div class="big up">${short(f.p)}</div><button class="btn alt sm" data-bought="${f.id}:${f.q}:${Math.round(f.buy)}">Bought</button></div></div>`).join(''):'<p class="sub">Nothing matches. Add cash or lower the minimum volume.</p>'}`;
 }
 
 /* ---------- Collection log (TempleOSRS) ---------- */
@@ -542,7 +548,7 @@ function catOf(id){
 async function loadClog(quiet){
  clogBusy=!quiet;clogErr='';if(!quiet)render();
  try{const r=await fetch('data/clog.json?'+Date.now(),{cache:'no-store'});
-  if(r.status===404)throw Error('No collection log data yet. It is fetched from TempleOSRS by your GitHub repo every 3 hours (see "How to sync your log").');
+  if(r.status===404)throw Error('No collection log data yet. Your GitHub repo fetches it from TempleOSRS every 3 hours (see "How to sync your log").');
   if(!r.ok)throw Error('HTTP '+r.status);const o=await r.json();
   if(!o.data)throw Error('No data');
   clog={t:Date.now(),d:o.data};try{localStorage.setItem('osrs-clog',JSON.stringify(clog))}catch(e){}
@@ -570,7 +576,7 @@ function vClog(){
  <li>In-game, open your collection log and click the TempleOSRS button to sync.</li>
  <li>Your GitHub repo copies the data from TempleOSRS every 3 hours. To get it now: GitHub app → your repo → Actions → <b>Update TempleOSRS data</b> → Run workflow.</li>
  <li>Wait a minute or two, then tap Refresh here.</li></ol>
- <p class="sub">TempleOSRS doesn't let other websites read its data directly, so your repo fetches it for the app. Data from the TempleOSRS public API (templeosrs.com).</p></details>`;
+ <p class="sub">The data comes from the TempleOSRS public API (templeosrs.com). TempleOSRS doesn't let other websites read it directly, so your repo fetches it for the app.</p></details>`;
 }
 
 /* ---------- Pets (from the collection log) ---------- */
@@ -596,7 +602,7 @@ function vNextPet(){
  const h=S.npH||10,rows=petRows().filter(r=>!r.has&&r.hours).sort((a,b)=>a.hours-b.hours);
  const chance=r=>1-Math.exp(-h/r.hours);
  return `<h2>Easiest next pet</h2>${petBox()}
- <p class="sub">Missing pets sorted by average hours to get them (TempleOSRS, most efficient method). Chance = how likely you get it within the hours you set.</p>
+ <p class="sub">Your missing pets, quickest first, using TempleOSRS's average hours for the most efficient method. The chance is how likely you are to get each pet in the hours you set.</p>
  <label class="sub">Hours I'll play for it<input id="npH" type="text" inputmode="decimal" value="${h}"></label>
  ${clog?(rows.length?rows.slice(0,40).map((r,i)=>`<div class="card"><div class="row"><b style="flex:1">${i+1}. ${esc(r.name)}</b><b class="gold">${fmt(r.hours)} h</b></div>
  <div class="sub">${r.rateTxt?'Drop rate '+esc(r.rateTxt)+' · ':''}${r.kph?fmt(r.kph)+' kills/actions per hour · ':''}${(chance(r)*100).toFixed(1)}% chance in ${h} h</div>
@@ -628,10 +634,10 @@ function vDry(){
  return `<h2>How dry am I?</h2>
  ${!acc?'<p class="sub">Load your account under Stats first.</p>':''}${!clog?'<p class="sub">Load your collection log first (Collection log → Load).</p>':''}
  ${luckCard()}
- <p class="sub">Your kill count (Wise Old Man) against each pet's drop rate (TempleOSRS). "1.5× rate" = you're at 1.5 times the drop rate. The bar shows how many players would have had the pet by your kill count.</p>
- ${miss.length?miss.map(row).join(''):(acc&&clog?'<p class="sub">No missing pets at bosses you have kills at.</p>':'')}
+ <p class="sub">Compares your kill count (from Wise Old Man) with each pet's drop rate (from TempleOSRS). "1.5× rate" means you're at 1.5 times the drop rate. The bar shows the share of players who would have the pet by your kill count.</p>
+ ${miss.length?miss.map(row).join(''):(acc&&clog?'<p class="sub">You aren\'t missing any pets from bosses you have kills at.</p>':'')}
  ${got.length?`<h2>Pets you have</h2>${got.map(row).join('')}`:''}
- <p class="sub">Kill counts under the hiscores minimum count as 0. Raid and multi-boss rates are averages, so treat those as rough. Skilling pets aren't included (no kill count).</p>`;
+ <p class="sub">Kill counts under the hiscores minimum count as 0. Raid and multi-boss rates are averages, so treat those as rough. Skilling pets are left out because they have no kill count.</p>`;
 }
 /* ---------- Luck score (pets) ---------- */
 function luck(){
@@ -643,7 +649,7 @@ function luck(){
 }
 function luckCard(bare){const L=luck();if(!L)return'';const good=L.actual>=L.exp;
  return `<div class="card">${bare?'':`<div class="row"><b style="flex:1">Pet luck</b><b class="${good?'up':'down'}">Luckier than ${Math.round(L.pctl)}% of players</b></div>`}
- <div class="sub">You have ${L.actual} pets where players with your kill counts would have ${L.exp.toFixed(1)} on average (${L.n} pets counted).</div></div>`}
+ <div class="sub">You have ${L.actual} pets. A player with your kill counts would have ${L.exp.toFixed(1)} on average (across ${L.n} pets).</div></div>`}
 
 /* ---------- Friends (Wise Old Man) ---------- */
 const fr={};
@@ -672,7 +678,7 @@ function vFriends(){
  ${R.map(([l,k,f,dir])=>{const bv=dir?best(k,dir):null;return `<tr><td>${l}</td>${cols.map(c=>c.err?'<td class="n err">!</td>':c.loading?'<td class="n sub">…</td>':`<td class="n ${bv!=null&&c[k]===bv?'gold':''}">${f(c[k])}</td>`).join('')}</tr>`}).join('')}
  </tbody></table></div>
  ${cols.filter(c=>c.err).map(c=>`<p class="sub err">${esc(c.name)}: ${esc(c.err)}</p>`).join('')}`:'<p class="sub">Add friends by their OSRS username.</p>'}
- <p class="sub">Gold = best in the group. Data from Wise Old Man (hiscores), so pets can't be compared. Friends who aren't tracked yet are added automatically; their XP this week starts counting from now.</p>`;
+ <p class="sub">The best value in each row is in gold. Data comes from Wise Old Man (the hiscores), which has no pet data. If a friend isn't on Wise Old Man yet, the app adds them, and their XP this week counts from that moment.</p>`;
 }
 
 /* ---------- Today's plan ---------- */
@@ -682,7 +688,7 @@ function planCard(){
  // XP goal most behind schedule
  const gd=gains.day?.data?.skills,goals=S.xpGoals.map(g=>{const cx=curXp(g.skill)??0,need=Math.max(0,XP[g.level]-cx),days=Math.max(1,Math.ceil((new Date(g.date+'T23:59')-Date.now())/864e5));return{...g,need,perDay:need/days,today:gd?.[g.skill]?.experience?.gained||0}}).filter(g=>g.need>0).sort((a,b)=>(b.perDay-b.today)-(a.perDay-a.today));
  if(goals[0]){const g=goals[0],left=Math.max(0,g.perDay-g.today);out.push(['XP goal',left>0?`Get <b>${short(left)}</b> more ${esc(cap(g.skill))} XP today to stay on track for ${g.level}.`:`${esc(cap(g.skill))} is on track today. Nice!`,'account:xpgoals'])}
- else out.push(['XP goal',S.xpGoals.length?'All your XP goals are reached. Set a new one.':'Set an XP goal to get a daily target.','account:xpgoals']);
+ else out.push(['XP goal',S.xpGoals.length?"You've reached all your XP goals. Set a new one.":'Set an XP goal to get a daily target.','account:xpgoals']);
  // best pet chance
  const pn=petNext();if(pn){const c=1-Math.exp(-2/pn.hours);out.push(['Pet hunt',`<b>${esc(pn.name)}</b> is your quickest missing pet: ~${fmt(pn.hours)} h on average, ${(c*100).toFixed(1)}% chance in a 2-hour session.`,'account:nextpet'])}
  // money
@@ -705,7 +711,7 @@ function vHome(){
  return `<h2>${acc?esc(acc.displayName||acc.username):'Overview'}</h2>
  <div class="grid">
   <div class="stat" data-go="bank:items"><span>Bank value</span><b class="gold">${short(total)}</b><span class="${cls(total-prev)}">${prev?(total-prev>0?'+':'')+short(total-prev)+' since last day':'&nbsp;'}</span></div>
-  <div class="stat" data-go="account:stats"><span>XP today</span><b class="up">${xpToday!=null?short(xpToday):'–'}</b><span>${top.map(([k,v])=>esc(cap(k))+' +'+short(v.experience.gained)).join(', ')||(acc?'&nbsp;':'Set username in Account')}</span></div>
+  <div class="stat" data-go="account:stats"><span>XP today</span><b class="up">${xpToday!=null?short(xpToday):'–'}</b><span>${top.map(([k,v])=>esc(cap(k))+' +'+short(v.experience.gained)).join(', ')||(acc?'&nbsp;':'Add your username in Account')}</span></div>
   <div class="stat" data-go="account:clog"><span>Collection log</span><b>${clog?fmt(clog.d.total_collections_finished)+' / '+fmt(clog.d.total_collections_available):'–'}</b></div>
   <div class="stat" data-go="account:pets"><span>Pets</span><b>${petRows().length?petRows().filter(r=>r.has).length+' / '+petRows().length:'–'}</b><span>${petNext()?'Next: '+esc(petNext().name):'&nbsp;'}</span></div>
  </div>
@@ -725,8 +731,8 @@ function recipeCalc(r){
  return{out,cost,net,profit:net!=null?net-cost:null,miss};
 }
 function vRecipes(){
- return `<h2>Recipes &amp; money making</h2><p class="sub">Buy parts at instant-buy price, sell product at instant-sell price minus GE tax. Enter how many you make per hour to get gp/hour (your own rate).</p>${(()=>{const r=S.recipes.map(r=>({r,c:recipeCalc(r)})).filter(x=>x.r.perHour&&x.c.profit!=null).sort((a,b)=>b.c.profit*b.r.perHour-a.c.profit*a.r.perHour);return r.length?`<div class="card"><b>Best gp/hour</b>${r.slice(0,5).map(x=>`<div class="row"><span style="flex:1">${esc(x.r.name)}</span><b class="${cls(x.c.profit)}">${short(x.c.profit*x.r.perHour)}/h</b></div>`).join('')}</div>`:''})()}
- ${S.recipes.map((r,i)=>{const c=recipeCalc(r);return `<div class="card"><div class="item" data-open="${c.out||''}" style="grid-template-columns:36px minmax(0,1fr) auto"><img onerror="this.style.visibility='hidden'" src="${icon(c.out)}" alt=""><div><div class="name">${esc(r.name)}</div><div class="sub">${r.inputs.map(([n,q])=>esc(q>1?q+'× '+n:n)).join(' + ')}</div></div><div class="r"><div class="big ${cls(c.profit)}">${short(c.profit)}</div><div class="sub">cost ${short(c.cost)} · sell ${short(c.net)}</div></div></div><div class="row sub" style="margin-top:6px"><label class="row" style="flex:1">Made per hour <input data-rph="${i}" type="text" inputmode="decimal" value="${r.perHour||''}" placeholder="e.g. 2000" style="width:110px;padding:6px"></label>${r.perHour&&c.profit!=null?`<b class="${cls(c.profit)}">${short(c.profit*r.perHour)}/h</b>`:''}</div>${c.miss.length?`<div class="sub err">Not found/no price: ${c.miss.map(esc).join(', ')}</div>`:''}<button class="btn alt sm" data-rdel="${i}" style="margin-top:6px">Remove</button></div>`}).join('')}
+ return `<h2>Recipes &amp; money making</h2><p class="sub">Profit assumes you buy the parts at the instant-buy price and sell the product at the instant-sell price, minus GE tax. Enter how many you make per hour to see your gp/hour.</p>${(()=>{const r=S.recipes.map(r=>({r,c:recipeCalc(r)})).filter(x=>x.r.perHour&&x.c.profit!=null).sort((a,b)=>b.c.profit*b.r.perHour-a.c.profit*a.r.perHour);return r.length?`<div class="card"><b>Best gp/hour</b>${r.slice(0,5).map(x=>`<div class="row"><span style="flex:1">${esc(x.r.name)}</span><b class="${cls(x.c.profit)}">${short(x.c.profit*x.r.perHour)}/h</b></div>`).join('')}</div>`:''})()}
+ ${S.recipes.map((r,i)=>{const c=recipeCalc(r);return `<div class="card"><div class="item" data-open="${c.out||''}" style="grid-template-columns:36px minmax(0,1fr) auto"><img onerror="this.style.visibility='hidden'" src="${icon(c.out)}" alt=""><div><div class="name">${esc(r.name)}</div><div class="sub">${r.inputs.map(([n,q])=>esc(q>1?q+'× '+n:n)).join(' + ')}</div></div><div class="r"><div class="big ${cls(c.profit)}">${short(c.profit)}</div><div class="sub">cost ${short(c.cost)} · sell ${short(c.net)}</div></div></div><div class="row sub" style="margin-top:6px"><label class="row" style="flex:1">Made per hour <input data-rph="${i}" type="text" inputmode="decimal" value="${r.perHour||''}" placeholder="e.g. 2000" style="width:110px;padding:6px"></label>${r.perHour&&c.profit!=null?`<b class="${cls(c.profit)}">${short(c.profit*r.perHour)}/h</b>`:''}</div>${c.miss.length?`<div class="sub err">Not found or no price: ${c.miss.map(esc).join(', ')}</div>`:''}<button class="btn alt sm" data-rdel="${i}" style="margin-top:6px">Remove</button></div>`}).join('')}
  <div class="card"><b>Add recipe</b><input id="ro" placeholder="Product item name (exact)" style="margin:8px 0"><textarea id="ri" rows="3" placeholder="Parts, one per line, e.g.&#10;2 x Vial of water&#10;Ranarr weed"></textarea><button class="btn" id="radd" style="margin-top:8px">Add recipe</button></div>
  <button class="btn alt sm" id="rreset">Restore default recipes</button>`;
 }
@@ -738,12 +744,12 @@ function alchRows(){
 }
 function vAlch(){
  const {np,rows}=alchRows();
- return `<h2>High alch profit</h2><p class="sub">Alch value − GE buy price − nature rune (${fmt(np)} gp). Uses the highest recent price and only items with 10+ trades in the last hour. Check buy limits and volume before buying.</p>
+ return `<h2>High alch profit</h2><p class="sub">Profit is the alch value minus the GE price and a nature rune (${fmt(np)} gp). The GE price is the highest recent price, and only items with 10 or more trades in the last hour are listed. Check the buy limit and volume before you buy.</p>
  ${rows.slice(0,40).map(([id,pr,p])=>itemRow(id,[`<div class="big ${cls(pr)}">${short(pr)}</div><div class="sub">×${fmt(map[id].limit)} = ${short(pr*(map[id].limit||0))}</div>`,`Buy ${short(p)} · Alch ${short(map[id].highalch)} · Vol ${short(vol(id))}/h`])).join('')}`;
 }
 async function loadMmg(){
  if(mmg?.loading||(mmg?.t&&Date.now()-mmg.t<36e5))return;const old=mmg;mmg={...(old||{}),loading:1};
- try{const r=await fetch('data/mmg.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status===404?'The wiki guides have not been fetched yet. Your GitHub repo fetches them every 3 hours.':'HTTP '+r.status);
+ try{const r=await fetch('data/mmg.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status===404?"The wiki guides haven't been fetched yet. Your GitHub repo fetches them every 3 hours.":'HTTP '+r.status);
   mmg={t:Date.now(),d:await r.json()};mmgErr='';try{localStorage.setItem('osrs-mmg',JSON.stringify(mmg))}catch(e){}}
  catch(e){mmg=old?{...old,t:Date.now()}:null;mmgErr=String(e.message||e)}
  if(tab==='market'||tab==='home')render();
@@ -759,7 +765,7 @@ function vMmg(){
  const rec=S.mmgRec!==false,cats=[...new Set((mmg?.d||[]).map(m=>m.c.split('/')[0]))].filter(c=>c!=='Ironman').sort();
  const all=mmgRows(rec),can=all.filter(m=>m.ok),rows=(S.mmgAll?all:can).filter(m=>(!S.mmgCat||m.c.startsWith(S.mmgCat))&&(!S.mmgInt||m.i===S.mmgInt)).sort((a,b)=>b.p-a.p);
  const req=a=>a.map(([k,l,h])=>`${esc(cap(k))} ${l} (you: ${h})`).join(', ');
- return `<h2>Money making (OSRS Wiki)</h2><p class="sub">Profit per hour from the OSRS Wiki money making guide, using live prices. Updated every 3 hours. ${acc?`You can do <b>${can.length}</b> of ${all.length} methods with your levels.`:'Load your account under Account to see which ones you can do.'} Quest and item requirements are not checked: open the guide before you start.</p>
+ return `<h2>Money making (OSRS Wiki)</h2><p class="sub">Profit per hour from the OSRS Wiki money making guide, using live prices. Updated every 3 hours. ${acc?`You can do <b>${can.length}</b> of ${all.length} methods with your levels.`:'Load your account under Account to see which ones you can do.'} The app doesn't check quest or item requirements, so read the guide before you start.</p>
  ${mmgErr&&!mmg?.d?`<p class="sub err">${esc(mmgErr)}</p>`:''}${mmg?.loading&&!mmg?.d?'<p class="sub">Loading…</p>':''}
  <div class="card"><div class="row"><select id="mmC" style="flex:1"><option value="">All types</option>${cats.map(c=>`<option ${S.mmgCat===c?'selected':''}>${esc(c)}</option>`).join('')}</select><select id="mmI" style="flex:1"><option value="">Any intensity</option>${['Low','Moderate','High'].map(c=>`<option ${S.mmgInt===c?'selected':''}>${c}</option>`).join('')}</select></div>
  <div class="row" style="margin-top:8px">${[['mmR',rec,'Count recommended levels'],['mmA',S.mmgAll,'Show all methods']].map(([i,c,l])=>`<label class="sub" style="display:flex;gap:6px;align-items:center;flex:1;margin:0"><input type="checkbox" id="${i}" ${c?'checked':''} style="width:auto;min-height:0;flex:none"> ${l}</label>`).join('')}</div>
@@ -808,7 +814,7 @@ function vWrapped(){
 }
 function pushCard(){
  const t=S.ntfy,ok=srv?.t&&Date.now()-srv.t*1e3<36e5;
- return `<h2>Phone notifications</h2><p class="sub">Price alerts reach your phone even when the app is closed, and your bank value is saved every day. Your GitHub repo checks prices every 15 minutes (GitHub can be up to ~30 min late) and sends alerts through the free <b>ntfy</b> app.</p>
+ return `<h2>Phone notifications</h2><p class="sub">Get price alerts on your phone even when the app is closed. Your GitHub repo checks prices every 15 minutes (GitHub sometimes runs up to 30 minutes late), sends alerts through the free <b>ntfy</b> app and saves your bank value once a day.</p>
  ${!SY.gist?'<p class="sub err">Turn on device sync below first.</p>':''}
  ${t?`<div class="card"><div class="sub" style="margin:0 0 6px">Your private topic (keep it secret):</div><div class="row"><code style="flex:1;word-break:break-all">${esc(t)}</code><button class="btn alt sm" id="ntCopy">Copy</button></div>
  <ol class="sub" style="padding-left:18px;margin:10px 0 0">
@@ -828,7 +834,7 @@ function vMore(){
  ${tid&&tg&&ip?`<div class="grid" style="margin-top:8px"><div class="stat"><span>${esc(map[tid]?.name)} at ${short(ip)}</span><b class="gold">${fmt(Math.floor(tg/ip))}</b></div><div class="stat"><span>Buy limit (4h)</span><b>${fmt(map[tid]?.limit)}</b></div><div class="stat"><span>High alch value</span><b>${fmt(map[tid]?.highalch)}</b></div></div>`:''}</div>
  <h2>Alerts</h2>
  ${S.alerts.length?S.alerts.map((a,i)=>`<div class="card row"><img onerror="this.style.visibility='hidden'" src="${icon(a.id)}" alt="" style="width:28px"><span style="flex:1">${esc(map[a.id]?.name)} ${a.dir} <b>${fmt(a.price)}</b>${a.fired?' <span class="gold">(triggered)</span>':''}</span><button class="x" data-adel="${i}" aria-label="Delete alert">×</button></div>`).join(''):'<p class="sub">No alerts. Open an item to add one.</p>'}
- <p class="sub">Alerts are checked every 60 s while the app is open.</p>
+ <p class="sub">While the app is open, it checks your alerts every minute.</p>
  <button class="btn alt" id="perm">Allow notifications</button>
  <h2>Groups</h2>
  <div class="chips">${S.groups.map((g,i)=>`<span class="chip">${esc(g)} <button class="x" style="min-width:24px;min-height:24px;font-size:16px" data-grdel="${i}" aria-label="Delete group">×</button></span>`).join('')}</div>
@@ -846,7 +852,7 @@ function vMore(){
  ${pushCard()}
  <h2>Backup</h2>
  <div class="row"><button class="btn" id="bdl">Download backup</button><button class="btn alt" id="bcp">Copy backup</button><label class="btn alt">Import<input id="bim" type="file" accept=".json,application/json" hidden></label></div>
- <h2>About</h2><p class="sub">Prices from the OSRS Wiki real-time prices API (prices.runescape.wiki). "Buy" = instant-buy (high) price, "Sell" = instant-sell (low) price. GE tax: 2% (max 5M per item), items under 50 gp and Old school bonds exempt.</p>`;
+ <h2>About</h2><p class="sub">Prices from the OSRS Wiki real-time prices API (prices.runescape.wiki). "Buy" is the instant-buy (high) price and "Sell" is the instant-sell (low) price. GE tax is 2%, up to 5M per item. Items under 50 gp, Old school bonds and a short list of other items are exempt.</p>`;
 }
 function render(){
  nav();if(detail){renderDetail();}
@@ -960,7 +966,7 @@ document.addEventListener('click',async e=>{
  if(d('group')!=null){group=d('group');render();return}
  if(d('sub')){const [t2,k]=d('sub').split(':');S.sub[t2]=k;save(true);render();return}
  if(d('go')){const [t2,k]=d('go').split(':');tab=t2;S.sub[t2]=k;save(true);scrollTo(0,0);render();return}
- if(d('bought')){const [bid,q,bp]=d('bought').split(':').map(Number);(S.limits[bid]=S.limits[bid]||[]).push({t:Date.now(),q});S.port.push({id:bid,qty:q,price:bp||latest[bid]?.low||0,t:Date.now()});save();toast('Logged in Trades · buy limit timer started');render();return}
+ if(d('bought')){const [bid,q,bp]=d('bought').split(':').map(Number);(S.limits[bid]=S.limits[bid]||[]).push({t:Date.now(),q});S.port.push({id:bid,qty:q,price:bp||latest[bid]?.low||0,t:Date.now()});save();toast('Added to Trades. Buy limit timer started.');render();return}
  if(d('sold')!=null){const i2=+d('sold'),v=num($(`[data-sellp="${i2}"]`).value||'')||latest[S.port[i2].id]?.high;if(!v){toast('Enter the sell price');return}const P=S.port[i2],q=Math.min(P.qty,num($(`[data-sellq="${i2}"]`).value||'')||P.qty),sold={price:v,t:Date.now()};if(q<P.qty){S.port.push({...P,qty:q,sold});P.qty-=q}else P.sold=sold;save();render();return}
  if(d('frdel')){S.friends=S.friends.filter(x=>x!==d('frdel'));save();render();return}
  if(d('xgdel')!=null){S.xpGoals.splice(+d('xgdel'),1);save();render();return}
