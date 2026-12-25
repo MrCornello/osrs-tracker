@@ -21,7 +21,8 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
   - `clog.json`, `pet-hours.json` come from TempleOSRS (it has no CORS, so the browser can't fetch it directly).
   - `mmg.json` comes from the OSRS Wiki money making guide, built by `scripts/mmg.py`.
   - `rsn.txt` holds the username the workflow fetches.
-  - `wikisync.json` is the player's WikiSync data (quests, diaries, combat achievements) from sync.runescape.wiki. Not used by the app yet.
+  - `wikisync.json` is the player's WikiSync data (quests, diaries, combat achievements) from sync.runescape.wiki. It only changes when the player logs in with the RuneLite WikiSync plugin. Used by Account → Combat tasks and Diaries.
+  - `ca.json` lists every combat achievement as `[id, name, tier, monster, type, task]`, from the OSRS Wiki bucket API (`scripts/ca.py`). WikiSync gives the ids that are done.
   - `slots.json` maps item ids to equipment slots, from the OSRS Wiki bucket API (`scripts/cats.py`). The bank uses it for its sections; other sections are matched by item name in `catOf()`.
 - `scripts/mmg.py`: parses the wiki guide table into `data/mmg.json`.
 - `scripts/server.py`: reads the sync Gist, sends price alerts to ntfy and saves a daily bank value into the Gist file `osrs-tracker-server.json`.

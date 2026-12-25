@@ -159,6 +159,8 @@ function clean(o){
  arr('timers',x=>{if(typeof x.name!=='string')return false;x.name=x.name.slice(0,40);x.end=N(x.end);x.mins=N(x.mins);x.id=String(x.id||'').replace(/[^a-z0-9]/gi,'').slice(0,20)||String(x.end)});
  arr('xpGoals',x=>{if(!/^[a-z_]+$/.test(x.skill))return false;x.level=N(x.level);x.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''});
  if('ff' in o){const f=o.ff&&typeof o.ff==='object'?o.ff:{};o.ff={cat:typeof f.cat==='string'?f.cat.slice(0,40):'',sort:['p','roi','mg','vol'].includes(f.sort)?f.sort:'p',mem:['mem','f2p'].includes(f.mem)?f.mem:'',maxP:N(f.maxP),minP:N(f.minP),minRoi:N(f.minRoi)}}
+ if('caF' in o&&!['todo','done','all'].includes(o.caF))delete o.caF;
+ if('caT' in o&&!['','Easy','Medium','Hard','Elite','Master','Grandmaster'].includes(o.caT))delete o.caT;
  if('mvSort' in o&&!['gain','loss','pcu','pcd','abs'].includes(o.mvSort))delete o.mvSort;
  if('theme' in o&&!['osrs','dark'].includes(o.theme))delete o.theme;
  // Numbers that go back into input fields
@@ -290,7 +292,7 @@ function bindSearch(idp,onPick,star){
 const TABS=[['home','Home'],['bank','Bank'],['watch','Prices'],['account','Account'],['collection','Collection']];
 // Simple line icons (own design) for the bottom bar.
 const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',bank:'<rect x="3" y="7" width="18" height="13" rx="1"/><path d="M3 11h18M10 11v3h4v-3M7 7V5h10v2"/>',watch:'<path d="M3 20h18M5 16l5-6 4 3 6-8"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',collection:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'};
-const SUBS={bank:[['items','Items'],['movers','Last 24h'],['trades','Trades'],['goals','Goals']],watch:[['list','Favorites'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['xpgoals','Goals'],['records','Records'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
+const SUBS={bank:[['items','Items'],['movers','Last 24h'],['trades','Trades'],['goals','Goals']],watch:[['list','Favorites'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['xpgoals','Goals'],['records','Records'],['ca','Combat tasks'],['diary','Diaries'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
 // Old links (before the 5-tab layout) still work.
 function route(t,k){if(k==='dry')k='pets';if(t==='market')return k==='calc'?['account','calc']:['watch',k];if(t==='account'&&['clog','pets','nextpet','dry','farming'].includes(k))return['collection',k];return[t,k]}
 const subOf=t=>SUBS[t].some(x=>x[0]===S.sub[t])?S.sub[t]:SUBS[t][0][0];
@@ -794,6 +796,61 @@ function luckCard(bare){const L=luck();if(!L)return'';const good=L.actual>=L.exp
  return `<div class="card">${bare?'':`<div class="row"><b style="flex:1">Pet luck</b><b class="${good?'up':'down'}">Luckier than ${Math.round(L.pctl)}% of players</b></div>`}
  <div class="sub">You have ${L.actual} pets. A player with your kill counts would have ${L.exp.toFixed(1)} on average (across ${L.n} pets).</div></div>`}
 
+
+/* ---------- Combat achievements and diaries (WikiSync) ---------- */
+// data/wikisync.json and data/ca.json are written by GitHub Actions (same origin).
+let ws=null,caList=null,caQ='',caN=40;
+async function loadWS(){if(ws?.loading||(ws&&Date.now()-ws.t<6e5))return;ws={...(ws||{}),loading:1};
+ try{const [a,b]=await Promise.all(['data/wikisync.json','data/ca.json'].map(u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)));
+  ws={t:Date.now(),d:a&&typeof a==='object'?a:null};caList=Array.isArray(b)?b.filter(x=>Array.isArray(x)&&x.length>=6):null}
+ catch(e){ws={t:Date.now(),d:null}}if(tab==='account')render()}
+const CA_TIERS=['Easy','Medium','Hard','Elite','Master','Grandmaster'],CA_PTS={Easy:1,Medium:2,Hard:3,Elite:4,Master:5,Grandmaster:6};
+const wsWhen=()=>ws?.d?.timestamp?`<p class="sub">From WikiSync, fetched ${esc(new Date(ws.d.timestamp).toLocaleString([], {dateStyle:'short',timeStyle:'short'}))}. WikiSync only learns about new progress when you play with the RuneLite <b>WikiSync</b> plugin on, and GitHub fetches it every 3 hours.</p>`:'';
+function caRows(){
+ const done=new Set((ws?.d?.combat_achievements||[]).map(Number)),f=S.caF||'todo',t=S.caT||'',q=caQ.trim().toLowerCase();
+ return (caList||[]).map(([id,name,tier,mon,type,task])=>({id,name,tier,mon,type,task,done:done.has(id)}))
+  .filter(r=>(f==='all'||(f==='done')===r.done)&&(!t||r.tier===t)&&(!q||(r.name+' '+r.mon+' '+r.task).toLowerCase().includes(q)))
+  .sort((a,b)=>CA_TIERS.indexOf(a.tier)-CA_TIERS.indexOf(b.tier)||a.mon.localeCompare(b.mon)||a.id-b.id);
+}
+function caListHtml(){
+ const r=caRows();
+ return `<p class="sub">${fmt(r.length)} task${r.length===1?'':'s'}.</p>${r.slice(0,caN).map(x=>`<div class="card" style="${x.done?'opacity:.6':''}"><div class="row"><b style="flex:1">${x.done?'<span class="up">✓</span> ':''}${esc(x.name)}</b><span class="sub">${esc(x.tier)} · ${CA_PTS[x.tier]} pt</span></div>
+ <div>${esc(x.task)}</div><div class="sub">${esc(x.mon)} · ${esc(x.type)}</div></div>`).join('')||'<p class="sub">Nothing matches.</p>'}
+ ${r.length>caN?`<button class="btn alt" data-camore="1" style="width:100%">Show ${fmt(Math.min(40,r.length-caN))} more (${fmt(r.length-caN)} left)</button>`:''}`;
+}
+function vCA(){
+ loadWS();
+ if(!ws?.d)return `<h2>Combat achievements</h2><p class="sub">${ws?.loading||!ws?'Loading…':'No WikiSync data yet. Install the <b>WikiSync</b> plugin in RuneLite and log in once; the app picks it up within 3 hours.'}</p>`;
+ if(!caList)return `<h2>Combat achievements</h2><p class="sub">The task list from the OSRS Wiki isn't here yet. It's fetched with the other data every 3 hours.</p>`;
+ const done=new Set((ws.d.combat_achievements||[]).map(Number)),by={};for(const t of CA_TIERS)by[t]={n:0,d:0};
+ let pts=0,tot=0;for(const [id,,tier] of caList){by[tier].n++;tot+=CA_PTS[tier];if(done.has(id)){by[tier].d++;pts+=CA_PTS[tier]}}
+ const nd=CA_TIERS.reduce((a,t)=>a+by[t].d,0);
+ return `<h2>Combat achievements</h2>
+ <div class="grid"><div class="stat"><span>Tasks done</span><b class="gold">${fmt(nd)} / ${fmt(caList.length)}</b></div><div class="stat"><span>Points</span><b>${fmt(pts)} / ${fmt(tot)}</b></div></div>
+ <div class="card">${CA_TIERS.map(t=>`<div data-cat="${t}" style="cursor:pointer;padding:4px 0"><div class="row"><span style="flex:1">${t}</span><span class="sub ${by[t].d===by[t].n?'up':''}">${by[t].d} / ${by[t].n}</span></div><div class="bar"><i style="width:${by[t].n?by[t].d/by[t].n*100:0}%"></i></div></div>`).join('')}</div>
+ ${wsWhen()}
+ <div class="card"><input id="caQ" type="search" placeholder="Search boss or task…" value="${esc(caQ)}" autocomplete="off">
+ <div class="chips" style="margin-top:8px">${[['todo','To do'],['done','Done'],['all','All']].map(([k,l])=>`<button class="chip ${(S.caF||'todo')===k?'on':''}" data-caf="${k}">${l}</button>`).join('')}</div>
+ <div class="chips">${[['','All tiers'],...CA_TIERS.map(t=>[t,t])].map(([k,l])=>`<button class="chip ${(S.caT||'')===k?'on':''}" data-cat="${k}">${l}</button>`).join('')}</div></div>
+ <div id="caList">${caListHtml()}</div>`;
+}
+const DIARY_TIERS=['Easy','Medium','Hard','Elite'];
+function vDiary(){
+ loadWS();
+ const ad=ws?.d?.achievement_diaries;
+ if(!ad||typeof ad!=='object')return `<h2>Achievement diaries</h2><p class="sub">${ws?.loading||!ws?'Loading…':'No WikiSync data yet. Install the <b>WikiSync</b> plugin in RuneLite and log in once; the app picks it up within 3 hours.'}</p>`;
+ const regions=Object.keys(ad).sort(),cnt={};let all=0,allN=0;
+ for(const t of DIARY_TIERS){cnt[t]=0;for(const r of regions)if(ad[r]?.[t]?.complete)cnt[t]++}
+ const tasks=(r,t)=>{const a=Array.isArray(ad[r]?.[t]?.tasks)?ad[r][t].tasks:[];return[a.filter(x=>x===true).length,a.length]};
+ for(const r of regions)for(const t of DIARY_TIERS){const [d,n]=tasks(r,t);all+=d;allN+=n}
+ return `<h2>Achievement diaries</h2>
+ <div class="grid">${DIARY_TIERS.map(t=>`<div class="stat"><span>${t} done</span><b class="${cnt[t]===regions.length?'up':''}">${cnt[t]} / ${regions.length}</b></div>`).join('')}</div>
+ <div class="sub" style="margin:8px 0 4px">All tasks: ${fmt(all)} / ${fmt(allN)}</div><div class="bar"><i style="width:${allN?all/allN*100:0}%"></i></div>
+ ${wsWhen()}
+ ${regions.map(r=>`<div class="card"><b>${esc(r)}</b><div class="grid" style="margin-top:6px;grid-template-columns:repeat(4,minmax(0,1fr))">${DIARY_TIERS.map(t=>{const [d,n]=tasks(r,t),c=ad[r]?.[t]?.complete;return `<div class="stat" style="padding:6px 8px"><span>${t}</span><b class="${c?'up':''}" style="font-size:15px">${c?'✓':`${d}/${n}`}</b></div>`}).join('')}</div></div>`).join('')}
+ <p class="sub">WikiSync gives how many tasks are done in each tier, not their names. Open the OSRS Wiki diary page in-game or on the wiki for the task list.</p>`;
+}
+
 /* ---------- Friends (Wise Old Man) ---------- */
 const fr={};
 async function loadFriend(n,force){
@@ -999,7 +1056,7 @@ function render(){
  document.body.classList.toggle('osrs',S.theme!=='dark');
  nav();if(detail){renderDetail();}
  const a=document.activeElement?.id;
- $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,movers:vBankMovers,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,records:vRecords,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
+ $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,movers:vBankMovers,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,records:vRecords,ca:vCA,diary:vDiary,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
  bindSearch('ws',id=>{$('#ws').value='';openDetail(id)},(id,f)=>{const l=$('#wList');if(l)l.innerHTML=watchRows();toast(f?map[id].name+' added to favorites':'Removed from favorites')});
  bindSearch('bkS',id=>{$('#bkS').dataset.id=id;$('#bkQ').focus()});
  bindSearch('qtS',id=>{S.qtId=id;render()});
@@ -1131,6 +1188,9 @@ document.addEventListener('click',async e=>{
  if(d('cmp')){const id=+d('cmp');let a=S.cmp?[...S.cmp]:S.watch.map(w=>w.id).slice(0,4);if(a.includes(id))a=a.filter(x=>x!==id);else if(a.length>=6){toast('Compare up to 6 items');return}else a.push(id);S.cmp=a;save();render();return}
  if(d('cmpr')){S.cmpR=d('cmpr');save();render();return}
  if(d('unfav')){toggleFav(d('unfav'));render();return}
+ if(d('camore')){caN+=40;$('#caList').innerHTML=caListHtml();return}
+ if(d('caf')){S.caF=d('caf');caN=40;save();render();return}
+ if(d('cat')!=null){S.caT=d('cat');caN=40;save();render();return}
  if(d('fmore')){fN+=50;$('#fList').innerHTML=flipList();return}
  if(id==='fClear'){S.ff={};fQ='';fN=50;save();render();return}
  if(d('mvmore')){mvN+=50;$('#mvList').innerHTML=mvList();return}
@@ -1174,7 +1234,7 @@ for(const ev of ['pointerdown','pointermove'])document.addEventListener(ev,e=>{c
 for(const ev of ['pointerleave','pointercancel','pointerout'])document.addEventListener(ev,e=>{const el=e.target.closest?.('.ichart');if(el&&!el.contains(e.relatedTarget))chartOff(el)},true);
 document.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){const el=e.target.closest?.('.ichart');if(el)setTimeout(()=>chartOff(el),2500)}});
 document.addEventListener('toggle',e=>{const k=e.target?.dataset?.fold;if(!k)return;S.fold=S.fold||{};const shut=e.target.open?0:1;if(S.fold[k]===shut)return;S.fold[k]=shut;save()},true);
-document.addEventListener('input',e=>{if(e.target.id==='fQ'){fQ=e.target.value;fN=50;const l=$('#fList');if(l)l.innerHTML=flipList()}if(e.target.id==='mvQ'){mvQ=e.target.value;mvN=50;const l=$('#mvList');if(l)l.innerHTML=mvList()}});
+document.addEventListener('input',e=>{if(e.target.id==='fQ'){fQ=e.target.value;fN=50;const l=$('#fList');if(l)l.innerHTML=flipList()}if(e.target.id==='caQ'){caQ=e.target.value;caN=40;const l=$('#caList');if(l)l.innerHTML=caListHtml()}if(e.target.id==='mvQ'){mvQ=e.target.value;mvN=50;const l=$('#mvList');if(l)l.innerHTML=mvList()}});
 document.addEventListener('change',e=>{
  const id=e.target.id;
  if(id==='cSk'){S.calcSkill=e.target.value;S.calcXp=null;S.calcTarget=null;save();render()}

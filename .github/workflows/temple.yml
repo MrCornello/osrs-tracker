@@ -29,6 +29,10 @@ jobs:
         continue-on-error: true
         run: python3 -I scripts/cats.py data/slots.json
 
+      - name: Fetch combat achievement list from the OSRS Wiki
+        continue-on-error: true
+        run: python3 -I scripts/ca.py data/ca.json
+
       - name: Fetch WikiSync (quests, diaries, combat achievements)
         continue-on-error: true
         run: |
