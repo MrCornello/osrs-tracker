@@ -156,6 +156,8 @@ function clean(o){
  arr('accGoals',x=>{if(!['kc','clog','total'].includes(x.type)||(x.type==='kc'&&!/^[a-z_]+$/.test(x.metric)))return false;x.target=N(x.target)});
  arr('timers',x=>{if(typeof x.name!=='string')return false;x.name=x.name.slice(0,40);x.end=N(x.end);x.mins=N(x.mins);x.id=String(x.id||'').replace(/[^a-z0-9]/gi,'').slice(0,20)||String(x.end)});
  arr('xpGoals',x=>{if(!/^[a-z_]+$/.test(x.skill))return false;x.level=N(x.level);x.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''});
+ if('ff' in o){const f=o.ff&&typeof o.ff==='object'?o.ff:{};o.ff={cat:typeof f.cat==='string'?f.cat.slice(0,40):'',sort:['p','roi','mg','vol'].includes(f.sort)?f.sort:'p',mem:['mem','f2p'].includes(f.mem)?f.mem:'',maxP:N(f.maxP),minP:N(f.minP),minRoi:N(f.minRoi)}}
+ if('mvSort' in o&&!['gain','loss','pcu','pcd','abs'].includes(o.mvSort))delete o.mvSort;
  if('theme' in o&&!['osrs','dark'].includes(o.theme))delete o.theme;
  // Numbers that go back into input fields
  for(const k of ['cash','flipCash','flipMinVol','minVol','npH','mult','calcTarget','calcXp'])if(k in o&&o[k]!=null)o[k]=N(o[k]);
@@ -283,7 +285,7 @@ function bindSearch(idp,onPick){
 const TABS=[['home','Home'],['bank','Bank'],['watch','Prices'],['account','Account'],['collection','Collection']];
 // Simple line icons (own design) for the bottom bar.
 const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',bank:'<rect x="3" y="7" width="18" height="13" rx="1"/><path d="M3 11h18M10 11v3h4v-3M7 7V5h10v2"/>',watch:'<path d="M3 20h18M5 16l5-6 4 3 6-8"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',collection:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'};
-const SUBS={bank:[['items','Items'],['trades','Trades'],['goals','Goals']],watch:[['list','Watchlist'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['xpgoals','Goals'],['records','Records'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
+const SUBS={bank:[['items','Items'],['movers','Last 24h'],['trades','Trades'],['goals','Goals']],watch:[['list','Watchlist'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['xpgoals','Goals'],['records','Records'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
 // Old links (before the 5-tab layout) still work.
 function route(t,k){if(k==='dry')k='pets';if(t==='market')return k==='calc'?['account','calc']:['watch',k];if(t==='account'&&['clog','pets','nextpet','dry','farming'].includes(k))return['collection',k];return[t,k]}
 const subOf=t=>SUBS[t].some(x=>x[0]===S.sub[t])?S.sub[t]:SUBS[t][0][0];
@@ -480,16 +482,41 @@ function vAccount(){
  <p class="sub">Stats come from Wise Old Man (wiseoldman.net), which reads the official hiscores, so your account needs to be on them. Tap Update to pull your latest stats.</p>`
  :'<p class="sub">Enter your username and tap Load to see your levels, XP and progress.</p>'}`;
 }
-let mvAll=false,flAll=false;
+function bankMoves(){
+ return S.bank.map(b=>{const now=priceOf(b.id),old=hmid(h1old[b.id]);return{id:b.id,qty:b.qty,now,old,d:now&&old?(now-old)*b.qty:null,pc:now&&old?(now-old)/old*100:null}}).filter(x=>x.d);
+}
 function moversBank(){
- const r=S.bank.map(b=>{const now=priceOf(b.id),old=hmid(h1old[b.id]);return{id:b.id,d:now&&old?(now-old)*b.qty:null}}).filter(x=>x.d);
- if(!r.length)return'';
+ const r=bankMoves();if(!r.length)return'';
  r.sort((a,b)=>b.d-a.d);const tot=r.reduce((a,b)=>a+b.d,0);
  const li=x=>`<div class="row" data-open="${x.id}" style="cursor:pointer"><span style="flex:1" class="name">${esc(map[x.id]?.name)}</span><b class="${cls(x.d)}">${x.d>0?'+':''}${short(x.d)}</b></div>`;
- const n=mvAll?1e9:3,up=r.filter(x=>x.d>0).slice(0,n),dn=r.filter(x=>x.d<0).reverse().slice(0,n),more=r.length-Math.min(3,r.filter(x=>x.d>0).length)-Math.min(3,r.filter(x=>x.d<0).length);
- return `<div class="card"><div class="row" data-mvall="1" style="cursor:pointer"><b style="flex:1">Last 24h</b><b class="${cls(tot)}">${tot>0?'+':''}${short(tot)}</b></div>
- <div class="wl">${up.length?`<div><div class="sub">Up</div>${up.map(li).join('')}</div>`:''}${dn.length?`<div><div class="sub">Down</div>${dn.map(li).join('')}</div>`:''}</div>
- ${more>0||mvAll?`<button class="btn alt sm" data-mvall="1" style="margin-top:8px;width:100%">${mvAll?'Show less':`Show all ${r.length} items`}</button>`:''}</div>`;
+ const up=r.filter(x=>x.d>0).slice(0,3),dn=r.filter(x=>x.d<0).reverse().slice(0,3);
+ return `<div class="card"><div class="row" data-go="bank:movers" style="cursor:pointer"><b style="flex:1">Last 24h</b><b class="${cls(tot)}">${tot>0?'+':''}${short(tot)}</b></div>
+ <div class="wl">${up.length?`<div><div class="sub">Best</div>${up.map(li).join('')}</div>`:''}${dn.length?`<div><div class="sub">Worst</div>${dn.map(li).join('')}</div>`:''}</div>
+ ${r.length>up.length+dn.length?`<button class="btn alt sm" data-go="bank:movers" style="margin-top:8px;width:100%">See all ${r.length} items · search &amp; sort</button>`:''}</div>`;
+}
+let mvQ='',mvN=50;
+const MVSORT=[['gain','Biggest gain'],['loss','Biggest loss'],['pcu','% up'],['pcd','% down'],['abs','Biggest change']];
+function mvRows(){
+ const q=mvQ.trim().toLowerCase(),k=S.mvSort||'gain';
+ const r=bankMoves().filter(x=>!q||(map[x.id]?.name||'').toLowerCase().includes(q));
+ const f={gain:(a,b)=>b.d-a.d,loss:(a,b)=>a.d-b.d,pcu:(a,b)=>b.pc-a.pc,pcd:(a,b)=>a.pc-b.pc,abs:(a,b)=>Math.abs(b.d)-Math.abs(a.d)}[k]||((a,b)=>b.d-a.d);
+ return r.sort(f);
+}
+function mvList(){
+ const r=mvRows(),shown=r.slice(0,mvN);
+ return `<p class="sub">${fmt(r.length)} item${r.length===1?'':'s'}${mvQ?' match':''}.</p>
+ ${shown.map(x=>itemRow(x.id,[`<div class="big ${cls(x.d)}">${x.d>0?'+':''}${short(x.d)}</div><div class="sub ${cls(x.pc)}">${pct(x.pc)}</div>`,`${fmt(x.qty)}× · ${short(x.old)} → ${short(x.now)} each`])).join('')||'<p class="sub">Nothing matches.</p>'}
+ ${r.length>mvN?`<button class="btn alt" data-mvmore="1" style="width:100%">Show ${fmt(Math.min(50,r.length-mvN))} more (${fmt(r.length-mvN)} left)</button>`:''}`;
+}
+function vBankMovers(){
+ const r=bankMoves(),tot=r.reduce((a,b)=>a+b.d,0),up=r.filter(x=>x.d>0).length;
+ if(!r.length)return'<h2>Last 24h</h2><p class="sub">No price changes yet. Add items in Bank → Items, and give prices a moment to load.</p>';
+ return `<h2>Last 24h</h2>
+ <div class="grid"><div class="stat"><span>Change</span><b class="${cls(tot)}">${tot>0?'+':''}${short(tot)}</b></div><div class="stat"><span>Up / down</span><b><span class="up">${up}</span> / <span class="down">${r.length-up}</span></b></div></div>
+ <div class="card"><input id="mvQ" type="search" placeholder="Search your items…" value="${esc(mvQ)}" autocomplete="off">
+ <label class="sub" style="display:block;margin-top:8px">Sort by<select id="mvSort">${MVSORT.map(([k,l])=>`<option value="${k}" ${(S.mvSort||'gain')===k?'selected':''}>${l}</option>`).join('')}</select></label></div>
+ <p class="sub">Change in value of what you hold, last hour's average price against the one 24 hours ago.</p>
+ <div id="mvList">${mvList()}</div>`;
 }
 function vGoals(){const total=bankVal();return `<h2>Goals</h2>
   <p class="sub">Goals track your whole bank value, coins included: <b class="gold">${short(total)}</b></p>
@@ -597,14 +624,42 @@ function flips(cash,minV,n){
  return r.sort((a,b)=>b.p-a.p).slice(0,n);
 }
 const hm=ms=>{const m=Math.max(0,Math.round(ms/6e4));return Math.floor(m/60)+'h '+(m%60)+'m'};
+let fQ='',fN=50;
+const FSORT=[['p','Total profit'],['roi','ROI'],['mg','Profit each'],['vol','Volume']];
+function flipRows(){
+ const f=S.ff||{};if(f.cat&&!CAT_ORDER.includes(f.cat))f.cat='';
+ const q=fQ.trim().toLowerCase(),cash=S.flipCash??(+S.cash||0),minV=S.flipMinVol??200;
+ let r=flips(cash,minV,Infinity).filter(x=>{const m=map[x.id]||{};
+  return(!q||(m.name||'').toLowerCase().includes(q))&&(!f.cat||catOf(x.id)===f.cat)&&(!f.mem||(f.mem==='f2p'?!m.members:m.members))&&(!f.maxP||x.buy<=f.maxP)&&(!f.minP||x.p>=f.minP)&&(!f.minRoi||x.roi>=f.minRoi)});
+ const k=f.sort||'p';if(k!=='p')r.sort((a,b)=>k==='vol'?vol(b.id)-vol(a.id):b[k]-a[k]);
+ return r;
+}
+function flipList(){
+ const r=flipRows(),shown=r.slice(0,fN);
+ return `<p class="sub">${fmt(r.length)} flip${r.length===1?'':'s'} match${fQ||Object.values(S.ff||{}).some(v=>v&&v!=='p')?' your filters':''}.</p>
+ ${shown.length?shown.map(f=>`<div class="card item" data-open="${f.id}"><img onerror="this.style.visibility='hidden'" src="${icon(f.id)}" alt=""><div><div class="name">${esc(map[f.id].name)}</div><div class="sub">${fmt(f.q)}× · buy ~${short(f.buy)} → sell ~${short(f.sell)}</div><div class="sub">ROI ${pct(f.roi)} · ${short(vol(f.id))} traded/h</div></div><div class="r"><div class="big up">${short(f.p)}</div><button class="btn alt sm" data-bought="${f.id}:${f.q}:${Math.round(f.buy)}">Bought</button></div></div>`).join(''):'<p class="sub">No flips match. Try a lower volume or fewer filters.</p>'}
+ ${r.length>fN?`<button class="btn alt" data-fmore="1" style="width:100%">Show ${fmt(Math.min(50,r.length-fN))} more (${fmt(r.length-fN)} left)</button>`:''}`;
+}
 function vFlips(){
- const cash=S.flipCash??(+S.cash||0),minV=S.flipMinVol??200,rows=flips(cash,minV,40);
+ loadSlots();
+ const cash=S.flipCash??(+S.cash||0),minV=S.flipMinVol??200,f=S.ff||{};
  const active=Object.keys(S.limits).map(id=>({id,...usedLimit(id)})).filter(x=>x.used);
+ const sel=(id,opts,v)=>`<select id="${id}">${opts.map(([k,l])=>`<option value="${k}" ${String(v||'')===k?'selected':''}>${l}</option>`).join('')}</select>`;
+ const numIn=(id,v,ph)=>`<input id="${id}" type="text" inputmode="decimal" value="${v?+v:''}" placeholder="${ph}">`;
  return `<h2>Best flips right now</h2>
- <div class="grid"><label class="sub">Cash to flip with<input id="fCash" type="text" inputmode="decimal" value="${cash}"></label><label class="sub">Min. volume/h<input id="fVol" type="number" inputmode="numeric" value="${minV}"></label></div>
+ <div class="grid"><label class="sub">Cash to flip with<input id="fCash" type="text" inputmode="decimal" value="${+cash||0}"></label><label class="sub">Min. volume/h<input id="fVol" type="number" inputmode="numeric" value="${+minV||0}"></label></div>
+ <div class="card"><input id="fQ" type="search" placeholder="Search flips…" value="${esc(fQ)}" autocomplete="off">
+ <div class="grid" style="margin-top:8px">
+  <label class="sub">Category${sel('fCat',[['','All'],...CAT_ORDER.map(c=>[c,c])],f.cat)}</label>
+  <label class="sub">Sort by${sel('fSort',FSORT,f.sort||'p')}</label>
+  <label class="sub">Members${sel('fMem',[['','All'],['mem','Members only'],['f2p','Free-to-play']],f.mem)}</label>
+  <label class="sub">Max buy price${numIn('fMaxP',f.maxP,'Any (e.g. 5m)')}</label>
+  <label class="sub">Min. total profit${numIn('fMinP',f.minP,'Any (e.g. 100k)')}</label>
+  <label class="sub">Min. ROI %${numIn('fRoi',f.minRoi,'Any (e.g. 2)')}</label>
+ </div>${Object.values(f).some(v=>v&&v!=='p')||fQ?'<button class="btn alt sm" id="fClear" style="margin-top:8px">Clear filters</button>':''}</div>
  <p class="sub">Prices are last-hour averages: buy near the instant-sell price and sell near the instant-buy price. Profit is after GE tax, for as many as your cash, the 4-hour buy limit and last hour's volume allow. Margins move fast, so check the volume before you buy.</p>
  ${active.length?`<div class="card"><b>Buy limit timers</b>${active.map(a=>`<div class="row"><span style="flex:1">${esc(map[a.id]?.name)}</span><span class="sub">${fmt(a.used)}/${fmt(map[a.id]?.limit)} · resets in ${hm(a.reset-Date.now())}</span></div>`).join('')}</div>`:''}
- ${rows.length?rows.map(f=>`<div class="card item" data-open="${f.id}"><img onerror="this.style.visibility='hidden'" src="${icon(f.id)}" alt=""><div><div class="name">${esc(map[f.id].name)}</div><div class="sub">${fmt(f.q)}× · buy ~${short(f.buy)} → sell ~${short(f.sell)}</div><div class="sub">ROI ${pct(f.roi)} · ${short(vol(f.id))} traded/h</div></div><div class="r"><div class="big up">${short(f.p)}</div><button class="btn alt sm" data-bought="${f.id}:${f.q}:${Math.round(f.buy)}">Bought</button></div></div>`).join(''):'<p class="sub">Nothing matches. Add cash or lower the minimum volume.</p>'}`;
+ <div id="fList">${flipList()}</div>`;
 }
 
 /* ---------- Collection log (TempleOSRS) ---------- */
@@ -784,7 +839,7 @@ function vHome(){
  if(acc)loadGains('day');
  const gd=gains.day?.data?.skills,xpToday=gd?.overall?.experience?.gained;
  const top=Object.entries(gd||{}).filter(([k,v])=>k!=='overall'&&v.experience?.gained>0).sort((a,b)=>b[1].experience.gained-a[1].experience.gained).slice(0,3);
- const fired=S.alerts.filter(a=>a.fired),flAllRows=flips(S.flipCash??(+S.cash||0),S.flipMinVol??200,Infinity),fl=flAll?flAllRows:flAllRows.slice(0,10),L=luck(),mv=moversBank();
+ const fired=S.alerts.filter(a=>a.fired),flAllRows=flips(S.flipCash??(+S.cash||0),S.flipMinVol??200,Infinity),fl=flAllRows.slice(0,10),L=luck(),mv=moversBank();
  return `<h2>${acc?esc(acc.displayName||acc.username):'Overview'}</h2>
  <div class="grid">
   <div class="stat" data-go="bank:items"><span>Bank value</span><b class="gold">${short(total)}</b><span class="${cls(total-prev)}">${prev?(total-prev>0?'+':'')+short(total-prev)+' since last day':'&nbsp;'}</span></div>
@@ -797,7 +852,7 @@ function vHome(){
  ${fold('timers','Farming',timersCard(),(()=>{const r=(S.timers||[]).filter(x=>x.end<=Date.now()).length;return r?r+' ready':''})())}
  ${fold('plan',"Today's plan",planCard())}
  ${fold('bank24','Bank last 24h',mv)}
- ${fold('flips','Top flips for your cash',fl.length?fl.map(f=>itemRow(f.id,[`<div class="big up">${short(f.p)}</div>`,`${fmt(f.q)}× · buy ~${short(f.buy)} → ~${short(f.sell)}`])).join('')+(flAllRows.length>10?`<button class="btn alt sm" data-flall="1" style="width:100%;margin-top:4px">${flAll?'Show top 10':`Show all ${fmt(flAllRows.length)} flips`}</button>`:''):'<p class="sub">Add coins in Bank to see flips you can afford.</p>',fl[0]?'best '+short(fl[0].p):'')}
+ ${fold('flips','Top flips for your cash',fl.length?fl.map(f=>itemRow(f.id,[`<div class="big up">${short(f.p)}</div>`,`${fmt(f.q)}× · buy ~${short(f.buy)} → ~${short(f.sell)}`])).join('')+(flAllRows.length>10?`<button class="btn alt sm" data-go="watch:flips" style="width:100%;margin-top:4px">See all ${fmt(flAllRows.length)} flips · search &amp; filter</button>`:''):'<p class="sub">Add coins in Bank to see flips you can afford.</p>',fl[0]?'best '+short(fl[0].p):'')}
  ${fold('luck','Pet luck',luckCard(true),L?`luckier than ${Math.round(L.pctl)}%`:'')}
  <div class="row" style="margin-top:12px"><button class="btn alt sm" data-go="market:flips">All flips</button><button class="btn alt sm" data-go="market:calc">Skill calc</button><button class="btn alt sm" data-go="account:xpgoals">Goals</button></div>`;
 }
@@ -937,7 +992,7 @@ function render(){
  document.body.classList.toggle('osrs',S.theme!=='dark');
  nav();if(detail){renderDetail();}
  const a=document.activeElement?.id;
- $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,records:vRecords,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
+ $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,movers:vBankMovers,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,records:vRecords,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
  bindSearch('ws',id=>{if(!S.watch.some(w=>w.id===id)){S.watch.push({id,group:group==='All'?'':group});save();getTs(id,'1h')}render();});
  bindSearch('bkS',id=>{$('#bkS').dataset.id=id;$('#bkQ').focus()});
  bindSearch('qtS',id=>{S.qtId=id;render()});
@@ -1068,8 +1123,9 @@ document.addEventListener('click',async e=>{
  if(id==='ntTest'){fetch('https://ntfy.sh/'+encodeURIComponent(S.ntfy),{method:'POST',body:'Test from OSRS tracker. Notifications work!',headers:{Title:'OSRS tracker'}}).then(r=>toast(r.ok?'Sent: check your phone':'ntfy error '+r.status),()=>toast('Could not reach ntfy'));return}
  if(d('cmp')){const id=+d('cmp');let a=S.cmp?[...S.cmp]:S.watch.map(w=>w.id).slice(0,4);if(a.includes(id))a=a.filter(x=>x!==id);else if(a.length>=6){toast('Compare up to 6 items');return}else a.push(id);S.cmp=a;save();render();return}
  if(d('cmpr')){S.cmpR=d('cmpr');save();render();return}
- if(d('flall')){flAll=!flAll;render();return}
- if(d('mvall')){mvAll=!mvAll;render();return}
+ if(d('fmore')){fN+=50;$('#fList').innerHTML=flipList();return}
+ if(id==='fClear'){S.ff={};fQ='';fN=50;save();render();return}
+ if(d('mvmore')){mvN+=50;$('#mvList').innerHTML=mvList();return}
  if(d('theme')){S.theme=d('theme');save();render();return}
  if(d('recp')){S.recP=d('recp');save();render();return}
  if(d('farm')!=null){const [n,m]=FARM[+d('farm')];(S.timers=S.timers||[]).push({id:Date.now().toString(36),name:n.replace(/ \(.*\)$/,''),mins:m,end:Date.now()+m*6e4});save();toast(n+' timer started');render();return}
@@ -1110,6 +1166,7 @@ for(const ev of ['pointerdown','pointermove'])document.addEventListener(ev,e=>{c
 for(const ev of ['pointerleave','pointercancel','pointerout'])document.addEventListener(ev,e=>{const el=e.target.closest?.('.ichart');if(el&&!el.contains(e.relatedTarget))chartOff(el)},true);
 document.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){const el=e.target.closest?.('.ichart');if(el)setTimeout(()=>chartOff(el),2500)}});
 document.addEventListener('toggle',e=>{const k=e.target?.dataset?.fold;if(!k)return;S.fold=S.fold||{};const shut=e.target.open?0:1;if(S.fold[k]===shut)return;S.fold[k]=shut;save()},true);
+document.addEventListener('input',e=>{if(e.target.id==='fQ'){fQ=e.target.value;fN=50;const l=$('#fList');if(l)l.innerHTML=flipList()}if(e.target.id==='mvQ'){mvQ=e.target.value;mvN=50;const l=$('#mvList');if(l)l.innerHTML=mvList()}});
 document.addEventListener('change',e=>{
  const id=e.target.id;
  if(id==='cSk'){S.calcSkill=e.target.value;S.calcXp=null;S.calcTarget=null;save();render()}
@@ -1121,6 +1178,8 @@ document.addEventListener('change',e=>{
  if(id==='mmI'){S.mmgInt=e.target.value;save();render()}
  if(id==='mmR'){S.mmgRec=e.target.checked;save();render()}
  if(id==='mmA'){S.mmgAll=e.target.checked;save();render()}
+ if(['fCat','fSort','fMem','fMaxP','fMinP','fRoi'].includes(id)){const f=S.ff=S.ff||{},v=e.target.value;if(id==='fCat')f.cat=v;if(id==='fSort')f.sort=v;if(id==='fMem')f.mem=v;if(id==='fMaxP')f.maxP=num(v)||0;if(id==='fMinP')f.minP=num(v)||0;if(id==='fRoi')f.minRoi=parseFloat(v)||0;fN=50;save();render()}
+ if(id==='mvSort'){S.mvSort=MVSORT.some(x=>x[0]===e.target.value)?e.target.value:'gain';mvN=50;save();render()}
  if(id==='fCash'){S.flipCash=num(e.target.value)||0;save();render()}
  if(id==='fVol'){S.flipMinVol=+e.target.value||0;save();render()}
  if(id==='qtP'){S.qtP=e.target.value;render()}
