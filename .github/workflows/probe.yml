@@ -1,0 +1,18 @@
+name: Probe WikiSync (temporary)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch WikiSync and combat achievement list
+        run: |
+          mkdir out
+          curl -sS -A "osrs-tracker (GitHub Actions)" -w '\n%{http_code}\n' "https://sync.runescape.wiki/runelite/player/mr%20max%20lvl/STANDARD" -o out/wikisync.json > out/status.txt || true
+          head -c 300 out/wikisync.json | wc -c
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: out
+          retention-days: 1
