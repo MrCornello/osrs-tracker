@@ -31,7 +31,7 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
 ## App structure (index.html)
 - State `S` is saved in localStorage (`osrs-pt-v1`) by `save()`. `save(true)` is an automatic save and doesn't mark the data for sync.
 - Device sync uses a private GitHub Gist (`osrs-tracker-data.json`). The newest version wins, using `S.updated`. Sync settings are in localStorage `osrs-sync`.
-- Tabs come from `TABS`, sub-tabs from `SUBS`. Each view is a `vXxx()` function that returns HTML. `render()` redraws.
+- Tabs come from `TABS` (Home, Bank, Prices, Account, Collection; settings is the `more` view behind the ⚙︎ button), sub-tabs from `SUBS`. `route()` maps old `data-go` links (e.g. `market:flips`) to the new places. The OSRS-style look is `body.osrs` CSS; `S.theme='dark'` switches it off. Each view is a `vXxx()` function that returns HTML. `render()` redraws.
 - Events are delegated: `click` checks `id === …` or `data-*` attributes; `change` handles selects and checkboxes.
 - External APIs (all allow CORS):
   - prices.runescape.wiki `/api/v2/osrs`: `mapping`, `latest`, `1h`, `timeseries` (takes `lookback`; map from old step names in `LOOKBACK`). v1 may be removed. Since 2026-09-30 data comes from Jagex (all clients), so volumes are higher than before.

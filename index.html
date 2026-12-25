@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>OSRS price tracker</title>
-<meta name="theme-color" content="#1b1610">
+<meta name="theme-color" content="#2b241b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="OSRS Prices">
@@ -22,8 +22,10 @@ h1{font-size:22px;margin:0;color:var(--gold);flex:1}
 h2{font-size:18px;margin:18px 0 8px}
 #upd{font-size:13px;color:var(--dim)}
 main{padding:0 16px;max-width:820px;margin:0 auto}
-nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:#15110c;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav button{background:none;border:0;color:var(--dim);font-size:13px;padding:12px 2px;min-height:52px}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#15110c;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{background:none;border:0;color:var(--dim);font-size:12px;padding:8px 2px 10px;min-height:56px;display:flex;flex-direction:column;align-items:center;gap:3px}
+nav svg,#gear svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#gear{background:none;border:0;color:var(--dim);min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center}#gear.on{color:var(--gold)}
 nav button.on{color:var(--gold);font-weight:700}
 input,select,textarea{font:16px system-ui;background:#15110c;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%}
 button{font:inherit;cursor:pointer}
@@ -81,10 +83,37 @@ td.n,th.n{text-align:right}
 .wl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 16px;margin-top:6px}
 .wl .row{flex-wrap:nowrap;padding:2px 0}
 .item .r .btn{margin-top:6px}
+/* ---------- OSRS-inspired theme: stone frame, parchment cards ---------- */
+body.osrs{--bg:#3e3529;--line:#5a4b38;--ink:#f1e3bf;--dim:#c8b58e;--gold:#ffcf3f;--up:#5fd36f;--down:#ff6b55;--card:#c8b58e;font-family:Georgia,'Times New Roman',serif;font-variant-numeric:lining-nums tabular-nums;background:#3e3529 linear-gradient(180deg,#463c2e,#352d22 60%)}
+body.osrs header{background:#2b241b;border-bottom:3px solid #5a4b38;padding-bottom:10px;margin-bottom:6px}
+body.osrs h1,body.osrs h2,body.osrs details.fold>summary{color:var(--gold);text-shadow:1px 1px 0 #000}
+body.osrs nav{background:#2b241b;border-top:3px solid #5a4b38}
+body.osrs nav button{color:#c8b58e;font-family:inherit}
+body.osrs nav button.on{color:var(--gold)}
+body.osrs input,body.osrs select,body.osrs textarea{background:#2b241b;border:2px solid #5a4b38;border-radius:4px;color:var(--ink);font-family:inherit}
+body.osrs .btn{background:#5a4b38;color:var(--gold);border:2px solid #2b241b;border-radius:4px;box-shadow:inset 0 1px 0 #7a6850;font-family:inherit}
+body.osrs .btn.alt{background:#3e3529;color:var(--ink);border:2px solid #5a4b38}
+body.osrs .chip{background:#5a4b38;color:var(--gold);border:1px solid #2b241b;border-radius:4px;font-family:inherit}
+body.osrs .chip.on{background:var(--gold);color:#2b1d0e;border-color:var(--gold)}
+/* Parchment surfaces: dark text inside */
+body.osrs .card,body.osrs .stat,body.osrs .ichart .cht,body.osrs #toast{--ink:#2b1d0e;--dim:#5a4022;--gold:#7a1f0e;--up:#0d6b20;--down:#a3200f;--line:#8f7a59;color:var(--ink);background:#c8b58e;border:2px solid #6b5a43;border-radius:4px;box-shadow:0 2px 0 #00000055}
+body.osrs .card .card,body.osrs .card .stat{box-shadow:none;background:#d6c59f}
+body.osrs .card input,body.osrs .card select{background:#efe3c4;color:#2b1d0e;border-color:#8f7a59}
+body.osrs .card .btn,body.osrs .stat .btn{color:#ffcf3f}
+body.osrs .card .btn.alt,body.osrs .stat .btn.alt{background:#b39d73;color:#2b1d0e;border-color:#6b5a43}
+body.osrs .card .chip{background:#b39d73;color:#2b1d0e;border-color:#6b5a43}
+body.osrs .bar{background:#6b5a43;border-radius:2px}
+body.osrs .bar i{background:#0d8b28}
+body.osrs .card .x{color:#5a4022}
+body.osrs #sheet>div{background:#3e3529;border-top:3px solid #5a4b38}
+body.osrs .sugg ul{background:#2b241b;border:2px solid #5a4b38}
+body.osrs .sugg li:hover,body.osrs .sugg li:focus{background:#5a4b38}
+body.osrs td,body.osrs th{border-bottom-color:#5a4b38}
+body.osrs .tag.spike{background:#0d6b20;color:#e9f7d0}body.osrs .tag.dump{background:#7a1f0e;color:#ffe3d8}
 </style>
 </head>
-<body>
-<header><h1>OSRS tracker</h1><span id="upd">Loading…</span></header>
+<body class="osrs">
+<header><h1>OSRS tracker</h1><span id="upd">Loading…</span><button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button></header>
 <main id="view"></main>
 <nav id="nav"></nav>
 <div id="sheet"><div id="sheetIn"></div></div>
@@ -127,6 +156,7 @@ function clean(o){
  arr('accGoals',x=>{if(!['kc','clog','total'].includes(x.type)||(x.type==='kc'&&!/^[a-z_]+$/.test(x.metric)))return false;x.target=N(x.target)});
  arr('timers',x=>{if(typeof x.name!=='string')return false;x.name=x.name.slice(0,40);x.end=N(x.end);x.mins=N(x.mins);x.id=String(x.id||'').replace(/[^a-z0-9]/gi,'').slice(0,20)||String(x.end)});
  arr('xpGoals',x=>{if(!/^[a-z_]+$/.test(x.skill))return false;x.level=N(x.level);x.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''});
+ if('theme' in o&&!['osrs','dark'].includes(o.theme))delete o.theme;
  if('cmp' in o)o.cmp=Array.isArray(o.cmp)?o.cmp.filter(x=>Number.isInteger(x)&&x>0).slice(0,6):[];
  for(const k of ['groups','friends'])if(k in o)o[k]=Array.isArray(o[k])?o[k].filter(x=>typeof x==='string'):[];
  if('limits' in o&&(typeof o.limits!=='object'||!o.limits))o.limits={};
@@ -246,11 +276,15 @@ function bindSearch(idp,onPick){
  L.onclick=e=>{const li=e.target.closest('li');if(li){L.hidden=true;i.value=map[li.dataset.id].name;onPick(+li.dataset.id)}};
 }
 
-const TABS=[['home','Home'],['bank','Bank'],['account','Account'],['watch','Prices'],['market','Market'],['more','More']];
-const SUBS={bank:[['items','Items'],['trades','Trades'],['goals','Goals']],account:[['stats','Stats'],['xpgoals','Goals'],['records','Records'],['farming','Farming'],['clog','Collection log'],['pets','Pets'],['nextpet','Next pet'],['dry','How dry?'],['friends','Friends'],['wrapped','Your year']],market:[['flips','Flips'],['movers','Movers'],['recipes','Recipes & money'],['alch','High alch'],['mmg','Wiki guides'],['calc','Skill calc']]};
+const TABS=[['home','Home'],['bank','Bank'],['watch','Prices'],['account','Account'],['collection','Collection']];
+// Simple line icons (own design) for the bottom bar.
+const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',bank:'<rect x="3" y="7" width="18" height="13" rx="1"/><path d="M3 11h18M10 11v3h4v-3M7 7V5h10v2"/>',watch:'<path d="M3 20h18M5 16l5-6 4 3 6-8"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',collection:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'};
+const SUBS={bank:[['items','Items'],['trades','Trades'],['goals','Goals']],watch:[['list','Watchlist'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['xpgoals','Goals'],['records','Records'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
+// Old links (before the 5-tab layout) still work.
+function route(t,k){if(k==='dry')k='pets';if(t==='market')return k==='calc'?['account','calc']:['watch',k];if(t==='account'&&['clog','pets','nextpet','dry','farming'].includes(k))return['collection',k];return[t,k]}
 const subOf=t=>SUBS[t].some(x=>x[0]===S.sub[t])?S.sub[t]:SUBS[t][0][0];
 function subNav(t){return `<div class="chips" style="margin-top:8px">${SUBS[t].map(([k,l])=>`<button class="chip ${k===subOf(t)?'on':''}" data-sub="${t}:${k}">${l}</button>`).join('')}</div>`}
-function nav(){$('#nav').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}
+function nav(){$('#nav').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${k===tab?'on':''}" ${k===tab?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${l}</button>`).join('');$('#gear').classList.toggle('on',tab==='more')}
 
 const CMP_COL=['#ffb21f','#7fb2ff','#4cc76b','#ef5a4c','#c78bff','#5fd3d3'];
 const CMP_R={'7':['1W','1h'],'30':['1M','6h'],'182':['6M','24h'],'365':['1Y','24h'],'all':['All','hist']};
@@ -386,14 +420,14 @@ function vBank(){
  const pts=h.map(x=>({timestamp:new Date(x.d+'T12:00').getTime()/1e3,avgHighPrice:x.v}));
  return `<h2>My bank</h2>
  <div class="grid"><div class="stat"><span>Total value</span><b class="gold">${short(total)}</b></div><div class="stat"><span>Since last day</span><b class="${cls(total-prev)}">${prev?short(total-prev):'–'}</b></div><div class="stat"><span>Since start</span><b class="${cls(total-first)}">${first?pct((total-first)/first*100):'–'}</b></div><div class="stat"><span>Different items</span><b>${S.bank.length}</b></div></div>
- <div class="card"><div class="row"><b style="flex:1">Sync from RuneLite</b><button class="btn" id="bkPaste">Paste &amp; replace bank</button>${S.bankPrev?'<button class="btn alt" id="bkUndo">Undo last import</button>':''}</div>
- ${S.bankSynced?`<p class="sub" style="margin:6px 0 0">Last import ${new Date(S.bankSynced).toLocaleString([], {dateStyle:'short',timeStyle:'short'})}</p>`:''}
- <details ${S.bankSynced?'':'open'}><summary class="sub" style="margin-top:6px;cursor:pointer">How to copy your bank</summary><p class="sub">Install <b>Bank Memory</b> from the RuneLite Plugin Hub and open your bank in-game. In the plugin's side panel, right-click your bank and choose <b>Copy item data to clipboard</b>. If you copy on a Mac signed in to the same Apple ID as your iPhone, Universal Clipboard brings it across. Then tap <b>Paste &amp; replace bank</b>.</p></details></div>
  ${moversBank()}
  ${pts.length>1?`<h2>Bank value over time</h2><div class="chips">${[['30','1M'],['90','3M'],['365','1Y'],['all','All']].map(([k,l])=>`<button class="chip ${(S.bkR||'all')===k?'on':''}" data-bkr="${k}">${l}</button>`).join('')}</div>${(()=>{const R=S.bkR||'all',cut=R==='all'?0:Date.now()/1e3-R*864e2,q=pts.filter(p=>p.timestamp>=cut);return q.length>1?chart(q,false,'Bank value'):'<p class="sub">Not enough data in this period yet.</p>'})()}`:'<p class="sub">The app saves your bank value once a day, and a graph of it starts here after the second day.</p>'}
  <div class="card">${searchBox('bkS','Add item…')}<div class="row" style="margin-top:8px"><input id="bkQ" type="text" inputmode="decimal" placeholder="Amount (e.g. 250, 1.5k, 2m)" style="flex:1"><button class="btn" id="bkAdd">Add</button></div></div>
  <div class="card row"><span class="item" style="grid-template-columns:36px minmax(0,1fr);flex:1;cursor:default"><img onerror="this.style.visibility='hidden'" src="${icon(idOf('Coins')||995)}" alt=""><span class="name">Coins</span></span><input id="cash" type="text" inputmode="decimal" value="${+S.cash||0}" style="width:140px" aria-label="Coins"></div>
  ${bankSections(items,total)}
+ <div class="card"><div class="row"><b style="flex:1">Sync from RuneLite</b><button class="btn" id="bkPaste">Paste &amp; replace bank</button>${S.bankPrev?'<button class="btn alt" id="bkUndo">Undo last import</button>':''}</div>
+ ${S.bankSynced?`<p class="sub" style="margin:6px 0 0">Last import ${new Date(S.bankSynced).toLocaleString([], {dateStyle:'short',timeStyle:'short'})}</p>`:''}
+ <details ${S.bankSynced?'':'open'}><summary class="sub" style="margin-top:6px;cursor:pointer">How to copy your bank</summary><p class="sub">Install <b>Bank Memory</b> from the RuneLite Plugin Hub and open your bank in-game. In the plugin's side panel, right-click your bank and choose <b>Copy item data to clipboard</b>. If you copy on a Mac signed in to the same Apple ID as your iPhone, Universal Clipboard brings it across. Then tap <b>Paste &amp; replace bank</b>.</p></details></div>
  <details class="card"><summary><b>Import from text</b></summary>
  <p class="sub">Paste one item per line, like <code>Old school bond, 2</code>, <code>250 x Shark</code> or <code>Rune platebody 3</code>. Tab-separated exports (from a RuneLite bank plugin, for example) and JSON with an id and quantity work too.</p>
  <textarea id="bkTxt" rows="5"></textarea>
@@ -442,14 +476,16 @@ function vAccount(){
  <p class="sub">Stats come from Wise Old Man (wiseoldman.net), which reads the official hiscores, so your account needs to be on them. Tap Update to pull your latest stats.</p>`
  :'<p class="sub">Enter your username and tap Load to see your levels, XP and progress.</p>'}`;
 }
+let mvAll=false,flAll=false;
 function moversBank(){
  const r=S.bank.map(b=>{const now=priceOf(b.id),old=hmid(h1old[b.id]);return{id:b.id,d:now&&old?(now-old)*b.qty:null}}).filter(x=>x.d);
  if(!r.length)return'';
  r.sort((a,b)=>b.d-a.d);const tot=r.reduce((a,b)=>a+b.d,0);
  const li=x=>`<div class="row" data-open="${x.id}" style="cursor:pointer"><span style="flex:1" class="name">${esc(map[x.id]?.name)}</span><b class="${cls(x.d)}">${x.d>0?'+':''}${short(x.d)}</b></div>`;
- const up=r.filter(x=>x.d>0).slice(0,3),dn=r.filter(x=>x.d<0).reverse().slice(0,3);
- return `<div class="card"><div class="row"><b style="flex:1">Last 24h</b><b class="${cls(tot)}">${tot>0?'+':''}${short(tot)}</b></div>
- <div class="wl">${up.length?`<div><div class="sub">Up</div>${up.map(li).join('')}</div>`:''}${dn.length?`<div><div class="sub">Down</div>${dn.map(li).join('')}</div>`:''}</div></div>`;
+ const n=mvAll?1e9:3,up=r.filter(x=>x.d>0).slice(0,n),dn=r.filter(x=>x.d<0).reverse().slice(0,n),more=r.length-Math.min(3,r.filter(x=>x.d>0).length)-Math.min(3,r.filter(x=>x.d<0).length);
+ return `<div class="card"><div class="row" data-mvall="1" style="cursor:pointer"><b style="flex:1">Last 24h</b><b class="${cls(tot)}">${tot>0?'+':''}${short(tot)}</b></div>
+ <div class="wl">${up.length?`<div><div class="sub">Up</div>${up.map(li).join('')}</div>`:''}${dn.length?`<div><div class="sub">Down</div>${dn.map(li).join('')}</div>`:''}</div>
+ ${more>0||mvAll?`<button class="btn alt sm" data-mvall="1" style="margin-top:8px;width:100%">${mvAll?'Show less':`Show all ${r.length} items`}</button>`:''}</div>`;
 }
 function vGoals(){const total=bankVal();return `<h2>Goals</h2>
   <p class="sub">Goals track your whole bank value, coins included: <b class="gold">${short(total)}</b></p>
@@ -535,19 +571,12 @@ function timersCard(){const t=(S.timers||[]).slice().sort((a,b)=>a.end-b.end);if
  return `<div class="card">${t.map((x,i)=>{const ms=x.end-Date.now(),pc=Math.min(100,Math.max(0,100-ms/(x.mins*6e4)*100));return `<div style="${i?'border-top:1px solid var(--line);':''}padding:6px 0"><div class="row"><b style="flex:1">${esc(x.name)}</b><b class="${ms<=0?'up':''}">${left(ms)}</b></div><div class="bar"><i style="width:${pc}%"></i></div></div>`}).join('')}</div>`}
 function vFarming(){
  const t=(S.timers||[]).slice().sort((a,b)=>a.end-b.end);
- return `<h2>Farming timers</h2><p class="sub">Tap what you just planted. ${S.ntfy?'You get a phone notification when it is ready (GitHub checks every 15 min, so it can be up to ~30 min late).':'Turn on phone notifications under More to get a message when a timer is done.'}</p>
+ return `<h2>Farming timers</h2><p class="sub">Tap what you just planted. ${S.ntfy?'You get a phone notification when it is ready (GitHub checks every 15 min, so it can be up to ~30 min late).':'Turn on phone notifications in Settings (⚙︎ at the top) to get a message when a timer is done.'}</p>
  <div class="chips">${FARM.map(([n,m],i)=>`<button class="chip" data-farm="${i}">${esc(n)} · ${left(m*6e4)}</button>`).join('')}</div>
  <div class="card row"><input id="ftN" placeholder="Custom name" style="flex:2"><input id="ftM" type="number" inputmode="numeric" placeholder="Minutes" style="flex:1"><button class="btn" id="ftAdd">Start</button></div>
  ${t.map(x=>{const ms=x.end-Date.now(),pc=Math.min(100,Math.max(0,100-ms/(x.mins*6e4)*100));return `<div class="card"><div class="row"><b style="flex:1">${esc(x.name)}</b><b class="${ms<=0?'up':''}">${left(ms)}</b><button class="btn alt sm" data-frestart="${esc(x.id)}">Restart</button><button class="x" data-fdel="${esc(x.id)}" aria-label="Delete">×</button></div><div class="bar"><i style="width:${pc}%"></i></div><div class="sub" style="margin-top:4px">${ms>0?'Ready at '+new Date(x.end).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}):'Ready since '+new Date(x.end).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`}).join('')||'<p class="sub">No timers running.</p>'}`;
 }
-function vXpGoals(){
- const wk=gains.week?.data?.skills;if(acc)loadGains('week');
- return `${accGoalsView()}<h2>XP goals</h2>${acc?'':'<p class="sub">Load your account under Stats first.</p>'}
- ${S.xpGoals.map((g,i)=>{const cx=curXp(g.skill)??0,need=Math.max(0,XP[g.level]-cx),days=Math.max(1,Math.ceil((new Date(g.date+'T23:59')-Date.now())/864e5)),perDay=need/days,rate=(wk?.[g.skill]?.experience?.gained||0)/7,ok=need===0||rate>=perDay,pc=Math.min(100,cx/XP[g.level]*100);
-  return `<div class="card"><div class="row"><b style="flex:1">${esc(cap(g.skill))} ${g.level}</b><span class="sub">by ${esc(g.date)}</span><button class="x" data-xgdel="${i}" aria-label="Delete">×</button></div><div class="bar"><i style="width:${pc}%"></i></div>
-  <div class="grid" style="margin-top:6px"><div class="stat"><span>XP left</span><b>${short(need)}</b></div><div class="stat"><span>Needed per day</span><b>${short(perDay)}</b></div><div class="stat"><span>Your rate (7d avg)</span><b class="${ok?'up':'down'}">${short(rate)}/day</b></div><div class="stat"><span>Status</span><b class="${ok?'up':'down'}">${need===0?'Done!':ok?'On track':'Behind'}</b></div></div></div>`}).join('')}
- <div class="card row"><select id="xgS" style="flex:2">${skillList().map(k=>`<option value="${k}">${esc(cap(k))}</option>`).join('')}</select><input id="xgL" type="number" inputmode="numeric" placeholder="Level" style="flex:1"><input id="xgD" type="date" style="flex:2"><button class="btn" id="xgAdd">Add</button></div>`;
-}
+function vXpGoals(){return accGoalsView()}
 
 /* ---------- Flips ---------- */
 const H4=4*3600e3;
@@ -639,11 +668,13 @@ const petBox=()=>`<div class="row"><button class="btn" id="clGo">${clog?'Refresh
  ${clogBusy?'<p class="sub">Loading…</p>':''}${clogErr?`<p class="sub err">${esc(clogErr)}</p>`:''}`;
 const petHelp=`<p class="sub">Pets come from your collection log on TempleOSRS (see Collection log for how it syncs). Pet times are TempleOSRS averages using the most efficient method.</p>`;
 function vPets(){
+ if(acc)loadGains('week');
  const rows=petRows(),have=rows.filter(r=>r.has);
  return `<h2>My pets</h2>${petBox()}
  ${rows.length?`<div class="grid" style="margin-top:10px"><div class="stat"><span>Pets</span><b class="gold">${have.length} / ${rows.length}</b></div><div class="stat"><span>Latest pet</span><b style="font-size:15px">${esc([...have].sort((a,b)=>(b.date||0)-(a.date||0))[0]?.name||'–')}</b></div></div>
  <div class="bar" style="margin:8px 0"><i style="width:${have.length/rows.length*100}%"></i></div>
- <div class="grid">${rows.sort((a,b)=>b.has-a.has||a.name.localeCompare(b.name)).map(r=>`<div class="stat" style="${r.has?'':'opacity:.45'}"><div class="row" style="gap:6px;flex-wrap:nowrap"><img onerror="this.style.visibility='hidden'" src="${icon(r.id)}" alt="" style="width:28px;height:28px;object-fit:contain"><b style="font-size:15px">${esc(r.name)}</b></div><span>${r.has?'<span class="up">✓ Owned</span>'+(r.date?' · '+new Date(r.date*1e3).toLocaleDateString():''):'Missing'}</span></div>`).join('')}</div>`:(clog?'<p class="sub">No pet data in your collection log yet.</p>':'<p class="sub">Tap Load to see your pets.</p>')}
+${dryPart()}
+ <h2>All pets</h2><div class="grid">${rows.sort((a,b)=>b.has-a.has||a.name.localeCompare(b.name)).map(r=>`<div class="stat" style="${r.has?'':'opacity:.45'}"><div class="row" style="gap:6px;flex-wrap:nowrap"><img onerror="this.style.visibility='hidden'" src="${icon(r.id)}" alt="" style="width:28px;height:28px;object-fit:contain"><b style="font-size:15px">${esc(r.name)}</b></div><span>${r.has?'<span class="up">✓ Owned</span>'+(r.date?' · '+new Date(r.date*1e3).toLocaleDateString():''):'Missing'}</span></div>`).join('')}</div>`:(clog?'<p class="sub">No pet data in your collection log yet.</p>':'<p class="sub">Tap Load to see your pets.</p>')}
  ${petHelp}`;
 }
 function vNextPet(){
@@ -672,19 +703,17 @@ function dryRows(){
   return{id:p.id,name:p.name,has:(+p.count||0)>0,mets,kc,rate,x:rate?kc/rate:null,odds:rate?1-Math.pow(1-1/rate,kc):null};
  }).filter(r=>r.mets.length&&r.rate);
 }
-function vDry(){
- if(acc)loadGains('week');
- const rows=dryRows(),miss=rows.filter(r=>!r.has&&r.kc>0).sort((a,b)=>b.x-a.x),got=rows.filter(r=>r.has&&r.kc>0).sort((a,b)=>a.x-b.x);
+function dryPart(){
+ const rows=dryRows(),miss=rows.filter(r=>!r.has&&r.kc>0).sort((a,b)=>b.x-a.x);
  const col=o=>o>=.9?'down':o>=.63?'gold':'up';
  const row=r=>`<div class="card"><div class="row"><img onerror="this.style.visibility='hidden'" src="${icon(r.id)}" alt="" style="width:28px;height:28px;object-fit:contain"><b style="flex:1">${esc(r.name)}</b><b class="${r.has?'up':col(r.odds)}">${r.has?'Owned':(r.x).toFixed(2)+'× rate'}</b></div>
  <div class="sub">${fmt(r.kc)} kc at ${esc(r.mets.map(cap).join(' + '))} · rate 1/${fmt(r.rate)}${r.has?'':` · <b class="${col(r.odds)}">${(r.odds*100).toFixed(1)}%</b> of players would have it by now`}</div>
  ${r.has?'':`<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,r.odds*100)}%;background:var(--${col(r.odds)==='up'?'up':col(r.odds)==='gold'?'gold':'down'})"></i></div>`}</div>`;
- return `<h2>How dry am I?</h2>
- ${!acc?'<p class="sub">Load your account under Stats first.</p>':''}${!clog?'<p class="sub">Load your collection log first (Collection log → Load).</p>':''}
- ${luckCard()}
+ return `${luckCard()}
+ <h2>How dry am I?</h2>
+ ${!acc?'<p class="sub">Load your account under Account → Stats to see how dry you are.</p>':''}
  <p class="sub">Compares your kill count (from Wise Old Man) with each pet's drop rate (from TempleOSRS). "1.5× rate" means you're at 1.5 times the drop rate. The bar shows the share of players who would have the pet by your kill count.</p>
  ${miss.length?miss.map(row).join(''):(acc&&clog?'<p class="sub">You aren\'t missing any pets from bosses you have kills at.</p>':'')}
- ${got.length?`<h2>Pets you have</h2>${got.map(row).join('')}`:''}
  <p class="sub">Kill counts under the hiscores minimum count as 0. Raid and multi-boss rates are averages, so treat those as rough. Skilling pets are left out because they have no kill count.</p>`;
 }
 /* ---------- Luck score (pets) ---------- */
@@ -733,10 +762,6 @@ function vFriends(){
 const fold=(k,title,body,teaser,shut)=>body?`<details class="fold" data-fold="${esc(k)}" ${(S.fold&&k in S.fold?S.fold[k]:shut)?'':'open'}><summary>${title}${teaser?`<span class="sub">${teaser}</span>`:''}</summary>${body}</details>`:'';
 function planCard(){
  const out=[];
- // XP goal most behind schedule
- const gd=gains.day?.data?.skills,goals=S.xpGoals.map(g=>{const cx=curXp(g.skill)??0,need=Math.max(0,XP[g.level]-cx),days=Math.max(1,Math.ceil((new Date(g.date+'T23:59')-Date.now())/864e5));return{...g,need,perDay:need/days,today:gd?.[g.skill]?.experience?.gained||0}}).filter(g=>g.need>0).sort((a,b)=>(b.perDay-b.today)-(a.perDay-a.today));
- if(goals[0]){const g=goals[0],left=Math.max(0,g.perDay-g.today);out.push(['XP goal',left>0?`Get <b>${short(left)}</b> more ${esc(cap(g.skill))} XP today to stay on track for ${g.level}.`:`${esc(cap(g.skill))} is on track today. Nice!`,'account:xpgoals'])}
- else out.push(['XP goal',S.xpGoals.length?"You've reached all your XP goals. Set a new one.":'Set an XP goal to get a daily target.','account:xpgoals']);
  // best pet chance
  const pn=petNext();if(pn){const c=1-Math.exp(-2/pn.hours);out.push(['Pet hunt',`<b>${esc(pn.name)}</b> is your quickest missing pet: ~${fmt(pn.hours)} h on average, ${(c*100).toFixed(1)}% chance in a 2-hour session.`,'account:nextpet'])}
  // money
@@ -755,7 +780,7 @@ function vHome(){
  if(acc)loadGains('day');
  const gd=gains.day?.data?.skills,xpToday=gd?.overall?.experience?.gained;
  const top=Object.entries(gd||{}).filter(([k,v])=>k!=='overall'&&v.experience?.gained>0).sort((a,b)=>b[1].experience.gained-a[1].experience.gained).slice(0,3);
- const fired=S.alerts.filter(a=>a.fired),fl=flips(S.flipCash??(+S.cash||0),S.flipMinVol??200,3),L=luck(),mv=moversBank();
+ const fired=S.alerts.filter(a=>a.fired),flAllRows=flips(S.flipCash??(+S.cash||0),S.flipMinVol??200,Infinity),fl=flAll?flAllRows:flAllRows.slice(0,10),L=luck(),mv=moversBank();
  return `<h2>${acc?esc(acc.displayName||acc.username):'Overview'}</h2>
  <div class="grid">
   <div class="stat" data-go="bank:items"><span>Bank value</span><b class="gold">${short(total)}</b><span class="${cls(total-prev)}">${prev?(total-prev>0?'+':'')+short(total-prev)+' since last day':'&nbsp;'}</span></div>
@@ -763,14 +788,14 @@ function vHome(){
   <div class="stat" data-go="account:clog"><span>Collection log</span><b>${clog?fmt(clog.d.total_collections_finished)+' / '+fmt(clog.d.total_collections_available):'–'}</b></div>
   <div class="stat" data-go="account:pets"><span>Pets</span><b>${petRows().length?petRows().filter(r=>r.has).length+' / '+petRows().length:'–'}</b><span>${petNext()?'Next: '+esc(petNext().name):'&nbsp;'}</span></div>
  </div>
- ${SY.gist&&SY.err?`<div class="card" data-go="more:x" style="margin-top:10px"><b class="err">Sync problem:</b> <span class="sub">${esc(SY.err)}. If your token expired, make a new one and connect again under More.</span></div>`:''}
+ ${SY.gist&&SY.err?`<div class="card" data-go="more:x" style="margin-top:10px"><b class="err">Sync problem:</b> <span class="sub">${esc(SY.err)}. If your token expired, make a new one and connect again in Settings (⚙︎ at the top).</span></div>`:''}
  ${fired.length?`<h2>Triggered alerts</h2>${fired.map(a=>itemRow(a.id,[`<b>${fmt(latest[a.id]?.[a.dir==='above'?'high':'low'])}</b>`,`${a.dir} ${fmt(a.price)}`])).join('')}`:''}
  ${fold('timers','Farming',timersCard(),(()=>{const r=(S.timers||[]).filter(x=>x.end<=Date.now()).length;return r?r+' ready':''})())}
  ${fold('plan',"Today's plan",planCard())}
  ${fold('bank24','Bank last 24h',mv)}
- ${fold('flips','Top flips for your cash',fl.length?fl.map(f=>itemRow(f.id,[`<div class="big up">${short(f.p)}</div>`,`${fmt(f.q)}× · buy ~${short(f.buy)} → ~${short(f.sell)}`])).join(''):'<p class="sub">Add coins in Bank to see flips you can afford.</p>',fl[0]?'best '+short(fl[0].p):'')}
+ ${fold('flips','Top flips for your cash',fl.length?fl.map(f=>itemRow(f.id,[`<div class="big up">${short(f.p)}</div>`,`${fmt(f.q)}× · buy ~${short(f.buy)} → ~${short(f.sell)}`])).join('')+(flAllRows.length>10?`<button class="btn alt sm" data-flall="1" style="width:100%;margin-top:4px">${flAll?'Show top 10':`Show all ${fmt(flAllRows.length)} flips`}</button>`:''):'<p class="sub">Add coins in Bank to see flips you can afford.</p>',fl[0]?'best '+short(fl[0].p):'')}
  ${fold('luck','Pet luck',luckCard(true),L?`luckier than ${Math.round(L.pctl)}%`:'')}
- <div class="row" style="margin-top:12px"><button class="btn alt sm" data-go="market:flips">All flips</button><button class="btn alt sm" data-go="market:calc">Skill calc</button><button class="btn alt sm" data-go="account:xpgoals">XP goals</button></div>`;
+ <div class="row" style="margin-top:12px"><button class="btn alt sm" data-go="market:flips">All flips</button><button class="btn alt sm" data-go="market:calc">Skill calc</button><button class="btn alt sm" data-go="account:xpgoals">Goals</button></div>`;
 }
 function recipeCalc(r){
  const out=idOf(r.out);let cost=0,miss=[];
@@ -801,7 +826,7 @@ async function loadMmg(){
  try{const r=await fetch('data/mmg.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status===404?"The wiki guides haven't been fetched yet. Your GitHub repo fetches them every 3 hours.":'HTTP '+r.status);
   mmg={t:Date.now(),d:await r.json()};mmgErr='';try{localStorage.setItem('osrs-mmg',JSON.stringify(mmg))}catch(e){}}
  catch(e){mmg=old?{...old,t:Date.now()}:null;mmgErr=String(e.message||e)}
- if(tab==='market'||tab==='home')render();
+ if(tab==='watch'||tab==='home')render();
 }
 function lvlOf(k){if(k==='combat level')return acc?.combatLevel;return acc?.latestSnapshot?.data?.skills?.[k]?.level}
 const MMG_PLAN={any:'Any method',nohigh:'No end-game bossing',easy:'Low or moderate intensity only'};
@@ -899,14 +924,16 @@ function vMore(){
  <p class="sub">The first device you connect becomes the source. Connecting another device replaces its data with the synced data. The token is stored only on this device.</p>
  <div class="row"><input id="syTok" type="password" placeholder="GitHub token" autocomplete="off" style="flex:1"><button class="btn" id="syGo">Connect</button></div></div>`}
  ${pushCard()}
+ <h2>Look</h2><div class="chips">${[['osrs','OSRS style'],['dark','Classic dark']].map(([k,l])=>`<button class="chip ${(S.theme||'osrs')===k?'on':''}" data-theme="${k}">${l}</button>`).join('')}</div>
  <h2>Backup</h2>
  <div class="row"><button class="btn" id="bdl">Download backup</button><button class="btn alt" id="bcp">Copy backup</button><label class="btn alt">Import<input id="bim" type="file" accept=".json,application/json" hidden></label></div>
  <h2>About</h2><p class="sub">Prices from the OSRS Wiki real-time prices API (prices.runescape.wiki). "Buy" is the instant-buy (high) price and "Sell" is the instant-sell (low) price. GE tax is 2%, up to 5M per item. Items under 50 gp, Old school bonds and a short list of other items are exempt.</p>`;
 }
 function render(){
+ document.body.classList.toggle('osrs',S.theme!=='dark');
  nav();if(detail){renderDetail();}
  const a=document.activeElement?.id;
- $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,records:vRecords,farming:vFarming,clog:vClog,pets:vPets,nextpet:vNextPet,dry:vDry,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:vWatch,market:()=>subNav('market')+{flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg,calc:vCalc}[subOf('market')](),more:vMore}[tab]();
+ $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,records:vRecords,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
  bindSearch('ws',id=>{if(!S.watch.some(w=>w.id===id)){S.watch.push({id,group:group==='All'?'':group});save();getTs(id,'1h')}render();});
  bindSearch('bkS',id=>{$('#bkS').dataset.id=id;$('#bkQ').focus()});
  bindSearch('qtS',id=>{S.qtId=id;render()});
@@ -1010,15 +1037,15 @@ function dl(name,text){const a=document.createElement('a');a.href=URL.createObje
 document.addEventListener('click',async e=>{
  const t=e.target,d=k=>t.closest('[data-'+k+']')?.dataset[k];
  if(d('tab')){tab=d('tab');scrollTo(0,0);render();return}
+ if(t.closest('#gear')){tab='more';scrollTo(0,0);render();return}
  if(t.closest('.sugg input'))return;
  if(t.id==='close'||t.id==='sheet'){closeDetail();return}
  if(d('group')!=null){group=d('group');render();return}
  if(d('sub')){const [t2,k]=d('sub').split(':');S.sub[t2]=k;save(true);render();return}
- if(d('go')){const [t2,k]=d('go').split(':');tab=t2;S.sub[t2]=k;save(true);scrollTo(0,0);render();return}
+ if(d('go')){const [t2,k]=route(...d('go').split(':'));tab=t2;if(SUBS[t2])S.sub[t2]=k;save(true);scrollTo(0,0);render();return}
  if(d('bought')){const [bid,q,bp]=d('bought').split(':').map(Number);(S.limits[bid]=S.limits[bid]||[]).push({t:Date.now(),q});S.port.push({id:bid,qty:q,price:bp||latest[bid]?.low||0,t:Date.now()});save();toast('Added to Trades. Buy limit timer started.');render();return}
  if(d('sold')!=null){const i2=+d('sold'),v=num($(`[data-sellp="${i2}"]`).value||'')||latest[S.port[i2].id]?.high;if(!v){toast('Enter the sell price');return}const P=S.port[i2],q=Math.min(P.qty,num($(`[data-sellq="${i2}"]`).value||'')||P.qty),sold={price:v,t:Date.now()};if(q<P.qty){S.port.push({...P,qty:q,sold});P.qty-=q}else P.sold=sold;save();render();return}
  if(d('frdel')){S.friends=S.friends.filter(x=>x!==d('frdel'));save();render();return}
- if(d('xgdel')!=null){S.xpGoals.splice(+d('xgdel'),1);save();render();return}
  if(d('gp')){S.gp=d('gp');save();loadGains();render();return}
  if(d('bkdel')){S.bank=S.bank.filter(b=>b.id!==+d('bkdel'));save();snap();render();return}
  if(d('mdir')){moverDir=d('mdir');render();return}
@@ -1037,6 +1064,9 @@ document.addEventListener('click',async e=>{
  if(id==='ntTest'){fetch('https://ntfy.sh/'+encodeURIComponent(S.ntfy),{method:'POST',body:'Test from OSRS tracker. Notifications work!',headers:{Title:'OSRS tracker'}}).then(r=>toast(r.ok?'Sent: check your phone':'ntfy error '+r.status),()=>toast('Could not reach ntfy'));return}
  if(d('cmp')){const id=+d('cmp');let a=S.cmp?[...S.cmp]:S.watch.map(w=>w.id).slice(0,4);if(a.includes(id))a=a.filter(x=>x!==id);else if(a.length>=6){toast('Compare up to 6 items');return}else a.push(id);S.cmp=a;save();render();return}
  if(d('cmpr')){S.cmpR=d('cmpr');save();render();return}
+ if(d('flall')){flAll=!flAll;render();return}
+ if(d('mvall')){mvAll=!mvAll;render();return}
+ if(d('theme')){S.theme=d('theme');save();render();return}
  if(d('recp')){S.recP=d('recp');save();render();return}
  if(d('farm')!=null){const [n,m]=FARM[+d('farm')];(S.timers=S.timers||[]).push({id:Date.now().toString(36),name:n.replace(/ \(.*\)$/,''),mins:m,end:Date.now()+m*6e4});save();toast(n+' timer started');render();return}
  if(d('fdel')){S.timers=(S.timers||[]).filter(x=>x.id!==d('fdel'));save();render();return}
@@ -1055,7 +1085,6 @@ document.addEventListener('click',async e=>{
  if(id==='syGo'){const t=$('#syTok').value.trim();if(!t){toast('Paste your token first');return}toast('Connecting…');syncConnect(t);return}
  if(id==='syNow'){SY.dirty?syncPush():syncPull();toast('Syncing…');return}
  if(id==='syOff'){SY={};saveSY();render();toast('This device no longer syncs');return}
- if(id==='xgAdd'){const lv=+$('#xgL').value,dt=$('#xgD').value;if(!(lv>1&&lv<=126)||!dt){toast('Enter level and date');return}S.xpGoals.push({skill:$('#xgS').value,level:lv,date:dt});save();render();return}
  if(id==='caAdd'){const n=$('#caN').value.trim(),x=+$('#caX').value;if(!n||!x){toast('Enter name and XP');return}S.customActs.push([n,x,parseLines($('#caI').value),parseLines($('#caO').value),S.calcSkill||'prayer']);save();render();return}
  if(id==='accGo'||id==='accUpd'){S.rsn=$('#rsn').value.trim();save();acc=null;loadAcc(id==='accUpd');return}
  if(id==='gadd'){const n=$('#gn').value.trim(),tg=num($('#gt').value);if(!n||!tg){toast('Enter a name and target');return}S.goals.push({name:n,target:tg,id:+$('#gs').dataset.id||null});save();render();return}
