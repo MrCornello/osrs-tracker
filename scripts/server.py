@@ -1,6 +1,6 @@
 # Runs in GitHub Actions: sends price alerts through ntfy and saves a daily bank value.
 # Reads the app's sync Gist with the GIST_TOKEN secret and writes osrs-tracker-server.json next to it.
-import json, os, sys, time, datetime, urllib.request, urllib.error, urllib.parse
+import json, os, re, sys, time, datetime, urllib.request, urllib.error, urllib.parse
 
 FN, SFN = 'osrs-tracker-data.json', 'osrs-tracker-server.json'
 GH = os.environ.get('GH_API', 'https://api.github.com')
@@ -46,10 +46,15 @@ def main():
 
     # Price alerts, same rules as the app: "above" uses the buy (high) price, "below" the sell (low) price.
     topic, fired, names = (S.get('ntfy') or '').strip(), set(srv.get('fired') or []), None
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', topic):
+        topic = ''  # same rule as the app; anything else could point the request somewhere else on ntfy
+    num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
     keys = set()
     for a in S.get('alerts') or []:
+        if not isinstance(a, dict):
+            continue
         l = latest.get(str(a.get('id')))
-        if not l or not a.get('price'):
+        if not l or not num(a.get('price')):
             continue
         k = f"{a['id']}:{a.get('dir')}:{a['price']}"; keys.add(k)
         p = l.get('high') if a.get('dir') == 'above' else l.get('low')
@@ -74,6 +79,8 @@ def main():
     now_ms = time.time() * 1000
     live = set()
     for t in S.get('timers') or []:
+        if not isinstance(t, dict):
+            continue
         k = f"{t.get('id')}:{t.get('end')}"; live.add(k)
         if topic and k not in sent and isinstance(t.get('end'), (int, float)) and t['end'] <= now_ms:
             name = str(t.get('name') or 'Timer')[:40]
@@ -84,12 +91,12 @@ def main():
         srv['timersSent'] = sorted(sent); changed = True
 
     # One bank value per day (updated at most every 3 hours to keep Gist history small).
-    bank, cash = S.get('bank') or [], float(S.get('cash') or 0)
+    bank, cash = S.get('bank') or [], num(S.get('cash')) or 0
     if bank or cash:
         today = datetime.datetime.now().strftime('%Y-%m-%d')
         h = srv.get('bankHist') or []
         if not h or h[-1].get('d') != today or time.time() - (srv.get('bankT') or 0) > 3 * 3600:
-            v = round(sum((mid(latest.get(str(b.get('id')))) or 0) * (b.get('qty') or 0) for b in bank) + cash)
+            v = round(sum((mid(latest.get(str(b.get('id')))) or 0) * (num(b.get('qty')) or 0) for b in bank if isinstance(b, dict)) + cash)
             if h and h[-1].get('d') == today:
                 h[-1]['v'] = v
             else:

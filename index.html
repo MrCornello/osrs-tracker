@@ -157,6 +157,10 @@ function clean(o){
  arr('timers',x=>{if(typeof x.name!=='string')return false;x.name=x.name.slice(0,40);x.end=N(x.end);x.mins=N(x.mins);x.id=String(x.id||'').replace(/[^a-z0-9]/gi,'').slice(0,20)||String(x.end)});
  arr('xpGoals',x=>{if(!/^[a-z_]+$/.test(x.skill))return false;x.level=N(x.level);x.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''});
  if('theme' in o&&!['osrs','dark'].includes(o.theme))delete o.theme;
+ // Numbers that go back into input fields
+ for(const k of ['cash','flipCash','flipMinVol','minVol','npH','mult','calcTarget','calcXp'])if(k in o&&o[k]!=null)o[k]=N(o[k]);
+ arr('recipes',x=>{if(typeof x.name!=='string'||typeof x.out!=='string'||!Array.isArray(x.inputs))return false;x.inputs=x.inputs.filter(i=>Array.isArray(i)&&typeof i[0]==='string').map(i=>[i[0],N(i[1])]);x.perHour=x.perHour?N(x.perHour):0});
+ if('customActs' in o)o.customActs=Array.isArray(o.customActs)?o.customActs.filter(a=>Array.isArray(a)&&typeof a[0]==='string'&&/^[a-z_]+$/.test(a[4])&&Array.isArray(a[2])&&Array.isArray(a[3])).map(a=>[a[0],N(a[1]),a[2].filter(i=>Array.isArray(i)&&typeof i[0]==='string').map(i=>[i[0],N(i[1])]),a[3].filter(i=>Array.isArray(i)&&typeof i[0]==='string').map(i=>[i[0],N(i[1])]),a[4]]):[];
  if('cmp' in o)o.cmp=Array.isArray(o.cmp)?o.cmp.filter(x=>Number.isInteger(x)&&x>0).slice(0,6):[];
  for(const k of ['groups','friends'])if(k in o)o[k]=Array.isArray(o[k])?o[k].filter(x=>typeof x==='string'):[];
  if('limits' in o&&(typeof o.limits!=='object'||!o.limits))o.limits={};
@@ -177,7 +181,7 @@ async function readFile(f){if(!f)return null;let c=f.content;if(f.truncated)c=aw
 function mergeServer(){
  // GitHub Actions saves one bank value a day even when the app is closed; fill the gaps.
  const h=srv?.bankHist;if(!Array.isArray(h)||!h.length)return;const have=new Set(S.bankHist.map(x=>x.d));let n=0;
- for(const x of h)if(x&&x.d&&!have.has(x.d)){S.bankHist.push({d:x.d,v:x.v});n++}
+ for(const x of h)if(x&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&Number.isFinite(+x.v)&&!have.has(x.d)){S.bankHist.push({d:x.d,v:+x.v});have.add(x.d);n++}
  if(n){S.bankHist.sort((a,b)=>a.d<b.d?-1:1);while(S.bankHist.length>3000)S.bankHist.shift();save(true)}
 }
 async function remote(){const g=await gh('/gists/'+SY.gist);
@@ -560,7 +564,7 @@ function vRecords(){
  return `<h2>Personal records</h2><p class="sub">Your best ${P} ever since Wise Old Man started tracking you.</p>
  <div class="chips">${per.map(([k,l])=>`<button class="chip ${k===P?'on':''}" data-recp="${k}">${l}</button>`).join('')}</div>
  ${rows.length?`<table><tbody>${rows.slice(0,15).map(r=>`<tr><td>${esc(r.metric==='overall'?'Overall':r.metric==='ehp'?'Efficient hours (skilling)':r.metric==='ehb'?'Efficient hours (bossing)':cap(r.metric))}</td><td class="n"><b>${r.metric==='ehp'||r.metric==='ehb'?r.value.toFixed(1):short(r.value)}${unit(r.metric)}</b></td><td class="n sub">${new Date(r.updatedAt).toLocaleDateString()}</td></tr>`).join('')}</tbody></table>`:'<p class="sub">No records for this period yet.</p>'}
- <h2>Closest achievements</h2>${next.length?next.map(a=>`<div class="card"><div class="row"><b style="flex:1">${esc(a.name)}</b><span class="sub">${(a.relativeProgress*100).toFixed(0)}%</span></div><div class="bar"><i style="width:${a.relativeProgress*100}%"></i></div><div class="sub" style="margin-top:4px">${short(a.currentValue)} / ${short(a.threshold)}</div></div>`).join(''):'<p class="sub">Nothing in progress.</p>'}
+ <h2>Closest achievements</h2>${next.length?next.map(a=>`<div class="card"><div class="row"><b style="flex:1">${esc(a.name)}</b><span class="sub">${(a.relativeProgress*100).toFixed(0)}%</span></div><div class="bar"><i style="width:${Math.min(100,Math.max(0,+a.relativeProgress*100||0))}%"></i></div><div class="sub" style="margin-top:4px">${short(a.currentValue)} / ${short(a.threshold)}</div></div>`).join(''):'<p class="sub">Nothing in progress.</p>'}
  <h2>Achievements</h2><p class="sub">${got.length} reached.${fresh.length<got.length?` ${got.length-fresh.length} of them were reached before tracking started, so their date is unknown.`:''}</p>
  ${fresh.slice(0,10).map(a=>`<div class="card row"><span style="flex:1">🏆 ${esc(a.name)}</span><span class="sub">${new Date(a.createdAt).toLocaleDateString()}</span></div>`).join('')}`;
 }
