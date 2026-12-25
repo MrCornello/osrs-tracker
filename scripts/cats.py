@@ -22,7 +22,7 @@ def bucket(name, fields):
         if len(rows) < 5000: return out
         time.sleep(1)
 
-tradeable = {m['id'] for m in get('https://prices.runescape.wiki/api/v1/osrs/mapping')}
+tradeable = {m['id'] for m in get('https://prices.runescape.wiki/api/v2/osrs/mapping')}
 slot = {}
 for r in bucket('infobox_bonuses', ['page_name', 'equipment_slot']):
     if r.get('equipment_slot'): slot.setdefault(r['page_name'], r['equipment_slot'])

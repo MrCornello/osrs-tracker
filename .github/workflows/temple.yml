@@ -29,6 +29,15 @@ jobs:
         continue-on-error: true
         run: python3 -I scripts/cats.py data/slots.json
 
+      - name: Fetch WikiSync (quests, diaries, combat achievements)
+        continue-on-error: true
+        run: |
+          RSN=$(head -n1 data/rsn.txt 2>/dev/null | tr -d '\r' | xargs || true)
+          if [ -z "$RSN" ]; then exit 0; fi
+          ENC=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$RSN")
+          curl -fsS --retry 3 -A "osrs-tracker (GitHub Actions)" "https://sync.runescape.wiki/runelite/player/$ENC/STANDARD" -o /tmp/wikisync.json
+          python3 -I -c 'import json,sys;d=json.load(open(sys.argv[1]));assert isinstance(d,dict);json.dump(d,open(sys.argv[2],"w"),separators=(",",":"))' /tmp/wikisync.json data/wikisync.json
+
       - name: Fetch collection log and pet times
         run: |
           RSN=$(head -n1 data/rsn.txt 2>/dev/null | tr -d '\r' | xargs || true)

@@ -21,6 +21,7 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
   - `clog.json`, `pet-hours.json` come from TempleOSRS (it has no CORS, so the browser can't fetch it directly).
   - `mmg.json` comes from the OSRS Wiki money making guide, built by `scripts/mmg.py`.
   - `rsn.txt` holds the username the workflow fetches.
+  - `wikisync.json` is the player's WikiSync data (quests, diaries, combat achievements) from sync.runescape.wiki. Not used by the app yet.
   - `slots.json` maps item ids to equipment slots, from the OSRS Wiki bucket API (`scripts/cats.py`). The bank uses it for its sections; other sections are matched by item name in `catOf()`.
 - `scripts/mmg.py`: parses the wiki guide table into `data/mmg.json`.
 - `scripts/server.py`: reads the sync Gist, sends price alerts to ntfy and saves a daily bank value into the Gist file `osrs-tracker-server.json`.
@@ -33,7 +34,7 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
 - Tabs come from `TABS`, sub-tabs from `SUBS`. Each view is a `vXxx()` function that returns HTML. `render()` redraws.
 - Events are delegated: `click` checks `id === …` or `data-*` attributes; `change` handles selects and checkboxes.
 - External APIs (all allow CORS):
-  - prices.runescape.wiki `/api/v1/osrs`: `mapping`, `latest`, `1h`, `timeseries`.
+  - prices.runescape.wiki `/api/v2/osrs`: `mapping`, `latest`, `1h`, `timeseries` (takes `lookback`; map from old step names in `LOOKBACK`). v1 may be removed. Since 2026-09-30 data comes from Jagex (all clients), so volumes are higher than before.
   - api.weirdgloop.org: long-term price history.
   - api.wiseoldman.net `/v2`: player stats and gains.
   - The OSRS Wiki blocks generic user agents; scripts send `osrs-tracker (…)`.

@@ -4,7 +4,7 @@ import json, os, sys, time, datetime, urllib.request, urllib.error, urllib.parse
 
 FN, SFN = 'osrs-tracker-data.json', 'osrs-tracker-server.json'
 GH = os.environ.get('GH_API', 'https://api.github.com')
-PRICES = os.environ.get('PRICES_API', 'https://prices.runescape.wiki/api/v1/osrs')
+PRICES = os.environ.get('PRICES_API', 'https://prices.runescape.wiki/api/v2/osrs')
 NTFY = os.environ.get('NTFY_URL', 'https://ntfy.sh')
 TOKEN = os.environ.get('GIST_TOKEN', '').strip()
 UA = 'osrs-tracker (GitHub Actions)'
@@ -68,6 +68,20 @@ def main():
     fired &= keys
     if sorted(fired) != sorted(srv.get('fired') or []):
         srv['fired'] = sorted(fired); changed = True
+
+    # Farming timers: one notification per timer when it is ready.
+    sent = set(srv.get('timersSent') or [])
+    now_ms = time.time() * 1000
+    live = set()
+    for t in S.get('timers') or []:
+        k = f"{t.get('id')}:{t.get('end')}"; live.add(k)
+        if topic and k not in sent and isinstance(t.get('end'), (int, float)) and t['end'] <= now_ms:
+            name = str(t.get('name') or 'Timer')[:40]
+            req(f"{NTFY}/{topic}", data=f"{name} is ready".encode(), method='POST', headers={'Title': 'OSRS farming', 'Tags': 'seedling'})
+            print('Sent timer'); sent.add(k)
+    sent &= live
+    if sorted(sent) != sorted(srv.get('timersSent') or []):
+        srv['timersSent'] = sorted(sent); changed = True
 
     # One bank value per day (updated at most every 3 hours to keep Gist history small).
     bank, cash = S.get('bank') or [], float(S.get('cash') or 0)

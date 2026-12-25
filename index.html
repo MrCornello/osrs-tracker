@@ -91,7 +91,9 @@ td.n,th.n{text-align:right}
 <div id="toast"></div>
 <script>
 {
-const API='https://prices.runescape.wiki/api/v1/osrs';
+const API='https://prices.runescape.wiki/api/v2/osrs';
+// v2 timeseries takes a lookback instead of a timestep; keep our old step names as keys.
+const LOOKBACK={'5m':'24h','1h':'7d','6h':'30d','24h':'1y'};
 const IMG='https://oldschool.runescape.wiki/images/';
 const KEY='osrs-pt-v1',SK='osrs-sync',GH='https://api.github.com',FN='osrs-tracker-data.json',SFN='osrs-tracker-server.json';
 let SY={};try{SY=JSON.parse(localStorage.getItem(SK))||{}}catch(e){}
@@ -122,6 +124,8 @@ function clean(o){
  arr('alerts',x=>{if(withId(x)===false)return false;x.price=N(x.price);x.dir=x.dir==='below'?'below':'above';x.fired=!!x.fired});
  arr('bankHist',x=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(x.d))return false;x.v=N(x.v)});
  arr('goals',x=>{x.target=N(x.target)});
+ arr('accGoals',x=>{if(!['kc','clog','total'].includes(x.type)||(x.type==='kc'&&!/^[a-z_]+$/.test(x.metric)))return false;x.target=N(x.target)});
+ arr('timers',x=>{if(typeof x.name!=='string')return false;x.name=x.name.slice(0,40);x.end=N(x.end);x.mins=N(x.mins);x.id=String(x.id||'').replace(/[^a-z0-9]/gi,'').slice(0,20)||String(x.end)});
  arr('xpGoals',x=>{if(!/^[a-z_]+$/.test(x.skill))return false;x.level=N(x.level);x.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''});
  if('cmp' in o)o.cmp=Array.isArray(o.cmp)?o.cmp.filter(x=>Number.isInteger(x)&&x>0).slice(0,6):[];
  for(const k of ['groups','friends'])if(k in o)o[k]=Array.isArray(o[k])?o[k].filter(x=>typeof x==='string'):[];
@@ -202,7 +206,7 @@ async function refresh(){
 async function getTs(id,st){
  const k=id+'_'+st,c=ts[k];
  if(c&&Date.now()-c.t<3e5)return c.d;
- try{const r=await j('/timeseries?timestep='+st+'&id='+id);ts[k]={t:Date.now(),d:r.data};if(tab==='watch'&&!detail)render();if(detail===id)renderDetail();return r.data}catch(e){return c?.d||[]}
+ try{const r=await j('/timeseries?lookback='+(LOOKBACK[st]||'7d')+'&id='+id);ts[k]={t:Date.now(),d:r.data};if(tab==='watch'&&!detail)render();if(detail===id)renderDetail();return r.data}catch(e){return c?.d||[]}
 }
 function changes(id){
  const d=ts[id+'_1h']?.d;const cur=mid(latest[id]);if(!d||!d.length||!cur)return{};
@@ -243,7 +247,7 @@ function bindSearch(idp,onPick){
 }
 
 const TABS=[['home','Home'],['bank','Bank'],['account','Account'],['watch','Prices'],['market','Market'],['more','More']];
-const SUBS={bank:[['items','Items'],['trades','Trades'],['goals','Goals']],account:[['stats','Stats'],['xpgoals','XP goals'],['clog','Collection log'],['pets','Pets'],['nextpet','Next pet'],['dry','How dry?'],['friends','Friends'],['wrapped','Your year']],market:[['flips','Flips'],['movers','Movers'],['recipes','Recipes & money'],['alch','High alch'],['mmg','Wiki guides'],['calc','Skill calc']]};
+const SUBS={bank:[['items','Items'],['trades','Trades'],['goals','Goals']],account:[['stats','Stats'],['xpgoals','Goals'],['records','Records'],['farming','Farming'],['clog','Collection log'],['pets','Pets'],['nextpet','Next pet'],['dry','How dry?'],['friends','Friends'],['wrapped','Your year']],market:[['flips','Flips'],['movers','Movers'],['recipes','Recipes & money'],['alch','High alch'],['mmg','Wiki guides'],['calc','Skill calc']]};
 const subOf=t=>SUBS[t].some(x=>x[0]===S.sub[t])?S.sub[t]:SUBS[t][0][0];
 function subNav(t){return `<div class="chips" style="margin-top:8px">${SUBS[t].map(([k,l])=>`<button class="chip ${k===subOf(t)?'on':''}" data-sub="${t}:${k}">${l}</button>`).join('')}</div>`}
 function nav(){$('#nav').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}
@@ -492,9 +496,53 @@ function vCalc(){
 const parseLines=t=>t.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(\d+)\s*x?\s+(.+)$/i);return m?[m[2].trim(),+m[1]]:[x,1]});
 
 /* ---------- XP goals ---------- */
+function accGoalVal(g){const d=acc?.latestSnapshot?.data;if(g.type==='kc')return Math.max(0,d?.bosses?.[g.metric]?.kills??0);if(g.type==='clog')return clog?.d?.total_collections_finished??null;return d?.skills?.overall?.level??null}
+function accGoalRate(g){const w=gains.week?.data;if(g.type==='kc')return Math.max(0,w?.bosses?.[g.metric]?.kills?.gained||0)/7;if(g.type==='total')return(w?.skills?.overall?.level?.gained||0)/7;return null}
+const accGoalName=g=>g.type==='kc'?`${cap(g.metric)} ${fmt(g.target)} kc`:g.type==='clog'?`${fmt(g.target)} collection log slots`:`Total level ${fmt(g.target)}`;
+function accGoalsView(){
+ const bosses=Object.keys(acc?.latestSnapshot?.data?.bosses||{});
+ return `<h2>Other goals</h2><p class="sub">Boss kill counts, collection log and total level. Progress updates by itself from Wise Old Man and TempleOSRS.</p>
+ ${(S.accGoals||[]).map((g,i)=>{const v=accGoalVal(g),pc=v==null?0:Math.min(100,v/g.target*100),r=accGoalRate(g),left=v==null?null:Math.max(0,g.target-v),eta=left&&r?Math.ceil(left/r):null;
+  return `<div class="card"><div class="row"><b style="flex:1">${esc(accGoalName(g))}</b><button class="x" data-agdel="${i}" aria-label="Delete">×</button></div><div class="bar"><i style="width:${pc}%"></i></div>
+  <div class="row sub" style="margin-top:6px"><span style="flex:1">${v==null?'No data yet':`${fmt(v)} / ${fmt(g.target)} (${pc.toFixed(0)}%)`}</span><span>${left===0?'<b class="up">Done!</b>':eta?`~${fmt(eta)} days at your 7-day pace`:r===0?'No progress this week':''}</span></div></div>`}).join('')}
+ <div class="card"><div class="row"><select id="agT" style="flex:1"><option value="kc">Boss kills</option><option value="clog">Collection log</option><option value="total">Total level</option></select><select id="agM" style="flex:1">${bosses.map(b=>`<option value="${esc(b)}">${esc(cap(b))}</option>`).join('')}</select></div>
+ <div class="row" style="margin-top:8px"><input id="agN" type="number" inputmode="numeric" placeholder="Target" style="flex:1"><button class="btn" id="agAdd">Add goal</button></div></div>`;
+}
+const womx={};
+async function loadWomX(){const k=S.rsn?.trim().toLowerCase();if(!k)return;if(womx.k===k&&(womx.loading||Date.now()-womx.t<6e5))return;
+ Object.assign(womx,{k,loading:1});const b=WOM+'/players/'+encodeURIComponent(S.rsn.trim());
+ try{const [r,a,p]=await Promise.all(['/records','/achievements','/achievements/progress'].map(u=>fetch(b+u).then(x=>x.ok?x.json():Promise.reject(Error('HTTP '+x.status)))));Object.assign(womx,{rec:r,ach:a,prog:p,err:''})}
+ catch(e){womx.err=e.message}womx.loading=0;womx.t=Date.now();if(tab==='account')render()}
+function vRecords(){
+ if(!S.rsn)return'<h2>Records</h2><p class="sub">Load your account under Stats first.</p>';loadWomX();
+ if(!womx.rec)return`<h2>Records</h2><p class="sub ${womx.err?'err':''}">${womx.err?esc(womx.err):'Loading…'}</p>`;
+ const P=S.recP||'week',per=[['day','Day'],['week','Week'],['month','Month'],['year','Year']];
+ const sd=acc?.latestSnapshot?.data||{},unit=m=>m==='ehp'||m==='ehb'?' h':sd.bosses?.[m]?' kc':sd.skills?.[m]?' XP':'';
+ const rows=womx.rec.filter(r=>r.period===P&&r.value>0).sort((a,b)=>(a.metric==='overall'?-1:0)-(b.metric==='overall'?-1:0)||(b.value-a.value));
+ const got=[...womx.ach].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)),fresh=got.filter(a=>a.accuracy!=null&&a.accuracy>=0&&a.accuracy<7*864e5);// accuracy = how sure WOM is of the date (ms)
+ const next=womx.prog.filter(a=>!a.createdAt&&a.relativeProgress>0&&a.relativeProgress<1).sort((a,b)=>b.relativeProgress-a.relativeProgress).slice(0,10);
+ return `<h2>Personal records</h2><p class="sub">Your best ${P} ever since Wise Old Man started tracking you.</p>
+ <div class="chips">${per.map(([k,l])=>`<button class="chip ${k===P?'on':''}" data-recp="${k}">${l}</button>`).join('')}</div>
+ ${rows.length?`<table><tbody>${rows.slice(0,15).map(r=>`<tr><td>${esc(r.metric==='overall'?'Overall':r.metric==='ehp'?'Efficient hours (skilling)':r.metric==='ehb'?'Efficient hours (bossing)':cap(r.metric))}</td><td class="n"><b>${r.metric==='ehp'||r.metric==='ehb'?r.value.toFixed(1):short(r.value)}${unit(r.metric)}</b></td><td class="n sub">${new Date(r.updatedAt).toLocaleDateString()}</td></tr>`).join('')}</tbody></table>`:'<p class="sub">No records for this period yet.</p>'}
+ <h2>Closest achievements</h2>${next.length?next.map(a=>`<div class="card"><div class="row"><b style="flex:1">${esc(a.name)}</b><span class="sub">${(a.relativeProgress*100).toFixed(0)}%</span></div><div class="bar"><i style="width:${a.relativeProgress*100}%"></i></div><div class="sub" style="margin-top:4px">${short(a.currentValue)} / ${short(a.threshold)}</div></div>`).join(''):'<p class="sub">Nothing in progress.</p>'}
+ <h2>Achievements</h2><p class="sub">${got.length} reached.${fresh.length<got.length?` ${got.length-fresh.length} of them were reached before tracking started, so their date is unknown.`:''}</p>
+ ${fresh.slice(0,10).map(a=>`<div class="card row"><span style="flex:1">🏆 ${esc(a.name)}</span><span class="sub">${new Date(a.createdAt).toLocaleDateString()}</span></div>`).join('')}`;
+}
+// Growth times from the OSRS Wiki (minutes).
+const FARM=[['Herbs',80],['Bird houses',50],['Giant seaweed',40],['Potato cactus',70],['Cactus',560],['Yew tree',365],['Magic tree',480],['Palm tree',1440],['Dragonfruit tree',1440],['Teak tree',4480],['Mahogany tree',5120],['Redwood tree',6402],['Hespori (22–32 h)',1920]];
+const left=ms=>{if(ms<=0)return'Ready';const m=Math.ceil(ms/6e4);return m>=1440?Math.floor(m/1440)+'d '+Math.floor(m%1440/60)+'h':m>=60?Math.floor(m/60)+'h '+(m%60)+'m':m+'m'};
+function timersCard(){const t=(S.timers||[]).slice().sort((a,b)=>a.end-b.end);if(!t.length)return'';
+ return `<div class="card">${t.map((x,i)=>{const ms=x.end-Date.now(),pc=Math.min(100,Math.max(0,100-ms/(x.mins*6e4)*100));return `<div style="${i?'border-top:1px solid var(--line);':''}padding:6px 0"><div class="row"><b style="flex:1">${esc(x.name)}</b><b class="${ms<=0?'up':''}">${left(ms)}</b></div><div class="bar"><i style="width:${pc}%"></i></div></div>`}).join('')}</div>`}
+function vFarming(){
+ const t=(S.timers||[]).slice().sort((a,b)=>a.end-b.end);
+ return `<h2>Farming timers</h2><p class="sub">Tap what you just planted. ${S.ntfy?'You get a phone notification when it is ready (GitHub checks every 15 min, so it can be up to ~30 min late).':'Turn on phone notifications under More to get a message when a timer is done.'}</p>
+ <div class="chips">${FARM.map(([n,m],i)=>`<button class="chip" data-farm="${i}">${esc(n)} · ${left(m*6e4)}</button>`).join('')}</div>
+ <div class="card row"><input id="ftN" placeholder="Custom name" style="flex:2"><input id="ftM" type="number" inputmode="numeric" placeholder="Minutes" style="flex:1"><button class="btn" id="ftAdd">Start</button></div>
+ ${t.map(x=>{const ms=x.end-Date.now(),pc=Math.min(100,Math.max(0,100-ms/(x.mins*6e4)*100));return `<div class="card"><div class="row"><b style="flex:1">${esc(x.name)}</b><b class="${ms<=0?'up':''}">${left(ms)}</b><button class="btn alt sm" data-frestart="${esc(x.id)}">Restart</button><button class="x" data-fdel="${esc(x.id)}" aria-label="Delete">×</button></div><div class="bar"><i style="width:${pc}%"></i></div><div class="sub" style="margin-top:4px">${ms>0?'Ready at '+new Date(x.end).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}):'Ready since '+new Date(x.end).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`}).join('')||'<p class="sub">No timers running.</p>'}`;
+}
 function vXpGoals(){
  const wk=gains.week?.data?.skills;if(acc)loadGains('week');
- return `<h2>XP goals</h2>${acc?'':'<p class="sub">Load your account under Stats first.</p>'}
+ return `${accGoalsView()}<h2>XP goals</h2>${acc?'':'<p class="sub">Load your account under Stats first.</p>'}
  ${S.xpGoals.map((g,i)=>{const cx=curXp(g.skill)??0,need=Math.max(0,XP[g.level]-cx),days=Math.max(1,Math.ceil((new Date(g.date+'T23:59')-Date.now())/864e5)),perDay=need/days,rate=(wk?.[g.skill]?.experience?.gained||0)/7,ok=need===0||rate>=perDay,pc=Math.min(100,cx/XP[g.level]*100);
   return `<div class="card"><div class="row"><b style="flex:1">${esc(cap(g.skill))} ${g.level}</b><span class="sub">by ${esc(g.date)}</span><button class="x" data-xgdel="${i}" aria-label="Delete">×</button></div><div class="bar"><i style="width:${pc}%"></i></div>
   <div class="grid" style="margin-top:6px"><div class="stat"><span>XP left</span><b>${short(need)}</b></div><div class="stat"><span>Needed per day</span><b>${short(perDay)}</b></div><div class="stat"><span>Your rate (7d avg)</span><b class="${ok?'up':'down'}">${short(rate)}/day</b></div><div class="stat"><span>Status</span><b class="${ok?'up':'down'}">${need===0?'Done!':ok?'On track':'Behind'}</b></div></div></div>`}).join('')}
@@ -717,6 +765,7 @@ function vHome(){
  </div>
  ${SY.gist&&SY.err?`<div class="card" data-go="more:x" style="margin-top:10px"><b class="err">Sync problem:</b> <span class="sub">${esc(SY.err)}. If your token expired, make a new one and connect again under More.</span></div>`:''}
  ${fired.length?`<h2>Triggered alerts</h2>${fired.map(a=>itemRow(a.id,[`<b>${fmt(latest[a.id]?.[a.dir==='above'?'high':'low'])}</b>`,`${a.dir} ${fmt(a.price)}`])).join('')}`:''}
+ ${fold('timers','Farming',timersCard(),(()=>{const r=(S.timers||[]).filter(x=>x.end<=Date.now()).length;return r?r+' ready':''})())}
  ${fold('plan',"Today's plan",planCard())}
  ${fold('bank24','Bank last 24h',mv)}
  ${fold('flips','Top flips for your cash',fl.length?fl.map(f=>itemRow(f.id,[`<div class="big up">${short(f.p)}</div>`,`${fmt(f.q)}× · buy ~${short(f.buy)} → ~${short(f.sell)}`])).join(''):'<p class="sub">Add coins in Bank to see flips you can afford.</p>',fl[0]?'best '+short(fl[0].p):'')}
@@ -857,7 +906,7 @@ function vMore(){
 function render(){
  nav();if(detail){renderDetail();}
  const a=document.activeElement?.id;
- $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,clog:vClog,pets:vPets,nextpet:vNextPet,dry:vDry,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:vWatch,market:()=>subNav('market')+{flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg,calc:vCalc}[subOf('market')](),more:vMore}[tab]();
+ $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,records:vRecords,farming:vFarming,clog:vClog,pets:vPets,nextpet:vNextPet,dry:vDry,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:vWatch,market:()=>subNav('market')+{flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg,calc:vCalc}[subOf('market')](),more:vMore}[tab]();
  bindSearch('ws',id=>{if(!S.watch.some(w=>w.id===id)){S.watch.push({id,group:group==='All'?'':group});save();getTs(id,'1h')}render();});
  bindSearch('bkS',id=>{$('#bkS').dataset.id=id;$('#bkQ').focus()});
  bindSearch('qtS',id=>{S.qtId=id;render()});
@@ -945,7 +994,7 @@ function renderDetail(){
   <div class="stat"><span>24h</span><b class="${cls(ch.h24)}">${pct(ch.h24)}</b></div>
   <div class="stat"><span>7d</span><b class="${cls(ch.d7)}">${pct(ch.d7)}</b></div>
  </div>
- <div class="chips" style="margin-top:12px">${[['5m','~1 day'],['1h','~2 weeks'],['6h','~3 months'],['24h','~1 year'],['all','All time']].map(([s,lbl])=>`<button class="chip ${s===step?'on':''}" data-step="${s}">${lbl}</button>`).join('')}</div>
+ <div class="chips" style="margin-top:12px">${[['5m','1 day'],['1h','1 week'],['6h','1 month'],['24h','1 year'],['all','All time']].map(([s,lbl])=>`<button class="chip ${s===step?'on':''}" data-step="${s}">${lbl}</button>`).join('')}</div>
  ${step==='all'?histView(id):d?chart(d):'<p class="sub">Loading chart…</p>'}
  <h2>Price alert</h2>
  <div class="row"><select id="adir" style="width:auto"><option value="above">Buy price above</option><option value="below">Sell price below</option></select><input id="ap" type="text" inputmode="decimal" placeholder="Price (e.g. 11.5m)" style="flex:1;width:auto"><button class="btn" id="aadd">Add</button></div>
@@ -988,7 +1037,14 @@ document.addEventListener('click',async e=>{
  if(id==='ntTest'){fetch('https://ntfy.sh/'+encodeURIComponent(S.ntfy),{method:'POST',body:'Test from OSRS tracker. Notifications work!',headers:{Title:'OSRS tracker'}}).then(r=>toast(r.ok?'Sent: check your phone':'ntfy error '+r.status),()=>toast('Could not reach ntfy'));return}
  if(d('cmp')){const id=+d('cmp');let a=S.cmp?[...S.cmp]:S.watch.map(w=>w.id).slice(0,4);if(a.includes(id))a=a.filter(x=>x!==id);else if(a.length>=6){toast('Compare up to 6 items');return}else a.push(id);S.cmp=a;save();render();return}
  if(d('cmpr')){S.cmpR=d('cmpr');save();render();return}
+ if(d('recp')){S.recP=d('recp');save();render();return}
+ if(d('farm')!=null){const [n,m]=FARM[+d('farm')];(S.timers=S.timers||[]).push({id:Date.now().toString(36),name:n.replace(/ \(.*\)$/,''),mins:m,end:Date.now()+m*6e4});save();toast(n+' timer started');render();return}
+ if(d('fdel')){S.timers=(S.timers||[]).filter(x=>x.id!==d('fdel'));save();render();return}
+ if(d('frestart')){const x=(S.timers||[]).find(x=>x.id===d('frestart'));if(x){x.end=Date.now()+x.mins*6e4;x.id=Date.now().toString(36);save();render()}return}
+ if(d('agdel')!=null){S.accGoals.splice(+d('agdel'),1);save();render();return}
  if(d('bkr')){S.bkR=d('bkr');save();render();return}
+ if(id==='ftAdd'){const n=$('#ftN').value.trim()||'Timer',m=num($('#ftM').value);if(!(m>0)){toast('Enter minutes');return}(S.timers=S.timers||[]).push({id:Date.now().toString(36),name:n.slice(0,40),mins:m,end:Date.now()+m*6e4});save();render();return}
+ if(id==='agAdd'){const type=$('#agT').value,n=num($('#agN').value);if(!(n>0)){toast('Enter a target');return}const g={type,target:n};if(type==='kc'){g.metric=$('#agM').value;if(!g.metric){toast('Load your account first');return}}(S.accGoals=S.accGoals||[]).push(g);save();render();return}
  if(id==='padd'){const pid=+$('#ps').dataset.id||idOf($('#ps').value),q=num($('#pq').value),p=num($('#pp').value);if(!pid||!q||!p){toast('Pick an item, quantity and price');return}S.port.push({id:pid,qty:q,price:p,t:Date.now()});save();render();return}
  if(id==='bkAdd'){const bid=+$('#bkS').dataset.id||idOf($('#bkS').value),q=num($('#bkQ').value||'1');if(!bid||!q){toast('Pick an item and amount');return}bankAdd(bid,q);save();snap();render();return}
  if(id==='bkPaste'){let t='';try{t=await navigator.clipboard.readText()}catch(err){toast('Could not read the clipboard. Paste it into "Import from text" instead.');return}importBank(t,true);return}
