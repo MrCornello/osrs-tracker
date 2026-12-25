@@ -27,12 +27,13 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
 - `scripts/mmg.py`: parses the wiki guide table into `data/mmg.json`.
 - `scripts/server.py`: reads the sync Gist, sends price alerts to ntfy and saves a daily bank value into the Gist file `osrs-tracker-server.json`.
 - `.github/workflows/temple.yml`: runs every 3 h. Fetches the TempleOSRS and wiki data and commits it if it changed.
-- `.github/workflows/alerts.yml`: runs every 15 min. Runs `scripts/server.py` with the `GIST_TOKEN` secret.
+- `.github/workflows/alerts.yml`: scheduled every 15 min, but GitHub often runs it hours apart. Runs `scripts/server.py` with the `GIST_TOKEN` secret, and does nothing if the secret is missing.
+- Farming timers up to 3 days are scheduled directly on ntfy by the app (`schedTimer()`, marked `ntfy:1`); `server.py` only sends the rest.
 
 ## App structure (index.html)
 - State `S` is saved in localStorage (`osrs-pt-v1`) by `save()`. `save(true)` is an automatic save and doesn't mark the data for sync.
 - Device sync uses a private GitHub Gist (`osrs-tracker-data.json`). The newest version wins, using `S.updated`. Sync settings are in localStorage `osrs-sync`.
-- Tabs come from `TABS` (Home, Bank, Prices, Account, Collection; settings is the `more` view behind the ⚙︎ button), sub-tabs from `SUBS`. `route()` maps old `data-go` links (e.g. `market:flips`) to the new places. The OSRS-style look is `body.osrs` CSS; `S.theme='dark'` switches it off. Each view is a `vXxx()` function that returns HTML. `render()` redraws.
+- Tabs come from `TABS` (Home, Bank, Prices, Account, Collection; settings is the `more` view behind the sync button at the top right (`#gear`)), sub-tabs from `SUBS`. `route()` maps old `data-go` links (e.g. `market:flips`) to the new places. The OSRS-style look is `body.osrs` CSS; `S.theme='dark'` switches it off. Each view is a `vXxx()` function that returns HTML. `render()` redraws.
 - Events are delegated: `click` checks `id === …` or `data-*` attributes; `change` handles selects and checkboxes.
 - External APIs (all allow CORS):
   - prices.runescape.wiki `/api/v2/osrs`: `mapping`, `latest`, `1h`, `timeseries` (takes `lookback`; map from old step names in `LOOKBACK`). v1 may be removed. Since 2026-09-30 data comes from Jagex (all clients), so volumes are higher than before.
@@ -46,6 +47,7 @@ No test suite. To check a change:
 1. Run `node --check` on the extracted script.
 2. Serve the folder (`python3 -m http.server`) and load it with Playwright at a 390×844 phone viewport.
 3. Check for page errors, then click through the tabs with real data.
+   Plant test data in localStorage from a page that doesn't run the app (e.g. `manifest.json`), or the app saves its empty state over it.
 
 Known data limits:
 - Wise Old Man has only tracked this account since 2026-09-25.

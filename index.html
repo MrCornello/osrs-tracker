@@ -72,7 +72,7 @@ svg{width:100%;height:200px;display:block}
 .ichart .chl{display:none;position:absolute;top:0;height:200px;width:1px;background:var(--dim);pointer-events:none}
 .ichart .chd{display:none;position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--gold);border:2px solid var(--bg);pointer-events:none}
 .ichart .cht{display:none;position:absolute;top:4px;background:var(--card,#2a2218);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:14px;white-space:nowrap;pointer-events:none;z-index:2}
-#toast{position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));background:var(--gold);color:#1b1610;font-weight:700;border-radius:10px;padding:12px;display:none;z-index:20}
+#toast{pointer-events:none;position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));background:var(--gold);color:#1b1610;font-weight:700;border-radius:10px;padding:12px;display:none;z-index:20}
 .bar{height:8px;background:#15110c;border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--gold)}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -115,7 +115,7 @@ body.osrs .tag.spike{background:#0d6b20;color:#e9f7d0}body.osrs .tag.dump{backgr
 </style>
 </head>
 <body class="osrs">
-<header><h1>OSRS tracker</h1><span id="upd">Loading…</span><button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button></header>
+<header><h1>OSRS tracker</h1><span id="upd">Loading…</span><button id="gear" aria-label="Settings and sync"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/></svg></button></header>
 <main id="view"></main>
 <nav id="nav"></nav>
 <div id="sheet"><div id="sheetIn"></div></div>
@@ -156,7 +156,7 @@ function clean(o){
  arr('bankHist',x=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(x.d))return false;x.v=N(x.v)});
  arr('goals',x=>{x.target=N(x.target)});
  arr('accGoals',x=>{if(!['kc','clog','total'].includes(x.type)||(x.type==='kc'&&!/^[a-z_]+$/.test(x.metric)))return false;x.target=N(x.target)});
- arr('timers',x=>{if(typeof x.name!=='string')return false;x.name=x.name.slice(0,40);x.end=N(x.end);x.mins=N(x.mins);x.id=String(x.id||'').replace(/[^a-z0-9]/gi,'').slice(0,20)||String(x.end)});
+ arr('timers',x=>{if(typeof x.name!=='string')return false;x.name=x.name.slice(0,40);x.end=N(x.end);x.mins=N(x.mins);x.id=String(x.id||'').replace(/[^a-z0-9]/gi,'').slice(0,20)||String(x.end);x.ntfy=x.ntfy?1:0});
  arr('xpGoals',x=>{if(!/^[a-z_]+$/.test(x.skill))return false;x.level=N(x.level);x.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''});
  if('ff' in o){const f=o.ff&&typeof o.ff==='object'?o.ff:{};o.ff={cat:typeof f.cat==='string'?f.cat.slice(0,40):'',sort:['p','roi','mg','vol'].includes(f.sort)?f.sort:'p',mem:['mem','f2p'].includes(f.mem)?f.mem:'',maxP:N(f.maxP),minP:N(f.minP),minRoi:N(f.minRoi)}}
  if('caF' in o&&!['todo','done','all'].includes(o.caF))delete o.caF;
@@ -266,6 +266,13 @@ function checkAlerts(){
   else if(!hit&&a.fired){a.fired=false;ch=true}
  }
  if(ch)save(true);
+}
+// Query parameters instead of headers: a plain text POST needs no CORS preflight.
+const ntfyUrl=(q)=>'https://ntfy.sh/'+encodeURIComponent(S.ntfy)+'?'+new URLSearchParams(q);
+function schedTimer(x){
+ if(!S.ntfy||x.end-Date.now()>3*864e5-6e4)return;
+ fetch(ntfyUrl({title:'OSRS farming',tags:'seedling',at:String(Math.max(Math.floor(Date.now()/1e3)+15,Math.round(x.end/1e3)))}),{method:'POST',body:x.name+' is ready'})
+  .then(r=>{if(r.ok){x.ntfy=1;save()}else toast('ntfy error '+r.status+': notification not scheduled')},()=>toast('Could not reach ntfy: notification not scheduled'));
 }
 function notify(m){
  toast('🔔 '+m);
@@ -611,7 +618,7 @@ function timersCard(){const t=(S.timers||[]).slice().sort((a,b)=>a.end-b.end);if
  return `<div class="card">${t.map((x,i)=>{const ms=x.end-Date.now(),pc=Math.min(100,Math.max(0,100-ms/(x.mins*6e4)*100));return `<div style="${i?'border-top:1px solid var(--line);':''}padding:6px 0"><div class="row"><b style="flex:1">${esc(x.name)}</b><b class="${ms<=0?'up':''}">${left(ms)}</b></div><div class="bar"><i style="width:${pc}%"></i></div></div>`}).join('')}</div>`}
 function vFarming(){
  const t=(S.timers||[]).slice().sort((a,b)=>a.end-b.end);
- return `<h2>Farming timers</h2><p class="sub">Tap what you just planted. ${S.ntfy?'You get a phone notification when it is ready (GitHub checks every 15 min, so it can be up to ~30 min late).':'Turn on phone notifications in Settings (⚙︎ at the top) to get a message when a timer is done.'}</p>
+ return `<h2>Farming timers</h2><p class="sub">Tap what you just planted. ${S.ntfy?'You get a phone notification through ntfy when it is ready. If you delete or restart a timer, the notification already scheduled still arrives.':'Turn on phone notifications in Settings (the sync button at the top) to get one when it is ready.'}</p>
  <div class="chips">${FARM.map(([n,m],i)=>`<button class="chip" data-farm="${i}">${esc(n)} · ${left(m*6e4)}</button>`).join('')}</div>
  <div class="card row"><input id="ftN" placeholder="Custom name" style="flex:2"><input id="ftM" type="number" inputmode="numeric" placeholder="Minutes" style="flex:1"><button class="btn" id="ftAdd">Start</button></div>
  ${t.map(x=>{const ms=x.end-Date.now(),pc=Math.min(100,Math.max(0,100-ms/(x.mins*6e4)*100));return `<div class="card"><div class="row"><b style="flex:1">${esc(x.name)}</b><b class="${ms<=0?'up':''}">${left(ms)}</b><button class="btn alt sm" data-frestart="${esc(x.id)}">Restart</button><button class="x" data-fdel="${esc(x.id)}" aria-label="Delete">×</button></div><div class="bar"><i style="width:${pc}%"></i></div><div class="sub" style="margin-top:4px">${ms>0?'Ready at '+new Date(x.end).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}):'Ready since '+new Date(x.end).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`}).join('')||'<p class="sub">No timers running.</p>'}`;
@@ -911,7 +918,7 @@ function vHome(){
   <div class="stat" data-go="account:clog"><span>Collection log</span><b>${clog?fmt(clog.d.total_collections_finished)+' / '+fmt(clog.d.total_collections_available):'–'}</b></div>
   <div class="stat" data-go="account:pets"><span>Pets</span><b>${petRows().length?petRows().filter(r=>r.has).length+' / '+petRows().length:'–'}</b><span>${petNext()?'Next: '+esc(petNext().name):'&nbsp;'}</span></div>
  </div>
- ${SY.gist&&SY.err?`<div class="card" data-go="more:x" style="margin-top:10px"><b class="err">Sync problem:</b> <span class="sub">${esc(SY.err)}. If your token expired, make a new one and connect again in Settings (⚙︎ at the top).</span></div>`:''}
+ ${SY.gist&&SY.err?`<div class="card" data-go="more:x" style="margin-top:10px"><b class="err">Sync problem:</b> <span class="sub">${esc(SY.err)}. If your token expired, make a new one and connect again in Settings (the sync button at the top right).</span></div>`:''}
  ${fired.length?`<h2>Triggered alerts</h2>${fired.map(a=>itemRow(a.id,[`<b>${fmt(latest[a.id]?.[a.dir==='above'?'high':'low'])}</b>`,`${a.dir} ${fmt(a.price)}`])).join('')}`:''}
  ${fold('timers','Farming',timersCard(),(()=>{const r=(S.timers||[]).filter(x=>x.end<=Date.now()).length;return r?r+' ready':''})())}
  ${fold('plan',"Today's plan",planCard())}
@@ -1010,17 +1017,17 @@ function vWrapped(){
  <div class="row" style="margin-top:10px"><button class="btn" id="wrShare">Share summary</button></div>`;
 }
 function pushCard(){
- const t=S.ntfy,ok=srv?.t&&Date.now()-srv.t*1e3<36e5;
- return `<h2>Phone notifications</h2><p class="sub">Get price alerts on your phone even when the app is closed. Your GitHub repo checks prices every 15 minutes (GitHub sometimes runs up to 30 minutes late), sends alerts through the free <b>ntfy</b> app and saves your bank value once a day.</p>
- ${!SY.gist?'<p class="sub err">Turn on device sync below first.</p>':''}
+ const t=S.ntfy,ok=srv?.t&&Date.now()-srv.t*1e3<9*36e5;
+ return `<h2>Phone notifications</h2><p class="sub">Notifications go through the free <b>ntfy</b> app, so they reach your phone even when this app is closed.</p>
  ${t?`<div class="card"><div class="sub" style="margin:0 0 6px">Your private topic (keep it secret):</div><div class="row"><code style="flex:1;word-break:break-all">${esc(t)}</code><button class="btn alt sm" id="ntCopy">Copy</button></div>
  <ol class="sub" style="padding-left:18px;margin:10px 0 0">
-  <li>Install <b>ntfy</b> from the App Store, tap <b>+</b> and subscribe to the topic above.</li>
-  <li>On GitHub open your repo → <b>Settings → Secrets and variables → Actions → New repository secret</b>. Name: <code>GIST_TOKEN</code>. Value: the same token you used for sync.</li>
-  <li>Tap <b>Send test</b> to check that ntfy works.</li></ol>
+  <li>Install <b>ntfy</b> from the App Store, tap <b>+</b> and subscribe to the topic above. Allow notifications when it asks.</li>
+  <li>Tap <b>Send test</b>. If it arrives, <b>farming timers</b> work: each timer is scheduled on ntfy when you start it, and arrives on time (timers up to 3 days).</li>
+  <li>For <b>price alerts</b> and the daily bank value, GitHub checks for you: turn on device sync below, then on GitHub open your repo → <b>Settings → Secrets and variables → Actions → New repository secret</b>. Name: <code>GIST_TOKEN</code>. Value: the same token you used for sync.</li></ol>
  <div class="row" style="margin-top:10px"><button class="btn" id="ntTest">Send test</button><button class="btn alt" id="ntOff">Turn off</button></div>
- <p class="sub">${srv?.t?`Last check from GitHub: ${new Date(srv.t*1e3).toLocaleString([], {dateStyle:'short',timeStyle:'short'})}${ok?' ✓':' (not recent: check step 2)'}`:'GitHub has not checked yet. After step 2 it can take up to 30 minutes.'}</p></div>`
- :`<button class="btn" id="ntOn" ${SY.gist?'':'disabled'}>Turn on phone notifications</button>`}`;
+ <p class="sub">${srv?.t?`Last price check from GitHub: ${new Date(srv.t*1e3).toLocaleString([], {dateStyle:'short',timeStyle:'short'})}${ok?' ✓':' (not recent)'}`:`GitHub hasn't checked prices yet${SY.gist?': add the GIST_TOKEN secret (step 3)':': step 3 needs device sync'}.`}
+ GitHub runs its schedule when it has capacity: often every 15–60 minutes, but on quiet repos sometimes only every few hours, so price alerts can be late.</p></div>`
+ :`<button class="btn" id="ntOn">Turn on phone notifications</button>`}`;
 }
 function vMore(){
  const tp=num(S.qtP||''),tid=S.qtId,tg=num(S.qtG||''),ip=latest[tid]?.high;
@@ -1184,7 +1191,7 @@ document.addEventListener('click',async e=>{
  if(id==='ntOn'){const a=new Uint8Array(12);crypto.getRandomValues(a);S.ntfy='osrs-'+[...a].map(x=>x.toString(36).padStart(2,'0')).join('');save();render();return}
  if(id==='ntOff'){S.ntfy='';save();render();return}
  if(id==='ntCopy'){navigator.clipboard?.writeText(S.ntfy).then(()=>toast('Copied'),()=>toast('Could not copy'));return}
- if(id==='ntTest'){fetch('https://ntfy.sh/'+encodeURIComponent(S.ntfy),{method:'POST',body:'Test from OSRS tracker. Notifications work!',headers:{Title:'OSRS tracker'}}).then(r=>toast(r.ok?'Sent: check your phone':'ntfy error '+r.status),()=>toast('Could not reach ntfy'));return}
+ if(id==='ntTest'){fetch(ntfyUrl({title:'OSRS tracker'}),{method:'POST',body:'Test from OSRS tracker. Notifications work!'}).then(r=>toast(r.ok?'Sent: check your phone':'ntfy error '+r.status),()=>toast('Could not reach ntfy'));return}
  if(d('cmp')){const id=+d('cmp');let a=S.cmp?[...S.cmp]:S.watch.map(w=>w.id).slice(0,4);if(a.includes(id))a=a.filter(x=>x!==id);else if(a.length>=6){toast('Compare up to 6 items');return}else a.push(id);S.cmp=a;save();render();return}
  if(d('cmpr')){S.cmpR=d('cmpr');save();render();return}
  if(d('unfav')){toggleFav(d('unfav'));render();return}
@@ -1196,12 +1203,12 @@ document.addEventListener('click',async e=>{
  if(d('mvmore')){mvN+=50;$('#mvList').innerHTML=mvList();return}
  if(d('theme')){S.theme=d('theme');save();render();return}
  if(d('recp')){S.recP=d('recp');save();render();return}
- if(d('farm')!=null){const [n,m]=FARM[+d('farm')];(S.timers=S.timers||[]).push({id:Date.now().toString(36),name:n.replace(/ \(.*\)$/,''),mins:m,end:Date.now()+m*6e4});save();toast(n+' timer started');render();return}
+ if(d('farm')!=null){const [n,m]=FARM[+d('farm')],x={id:Date.now().toString(36),name:n.replace(/ \(.*\)$/,''),mins:m,end:Date.now()+m*6e4};(S.timers=S.timers||[]).push(x);save();schedTimer(x);toast(n+' timer started');render();return}
  if(d('fdel')){S.timers=(S.timers||[]).filter(x=>x.id!==d('fdel'));save();render();return}
- if(d('frestart')){const x=(S.timers||[]).find(x=>x.id===d('frestart'));if(x){x.end=Date.now()+x.mins*6e4;x.id=Date.now().toString(36);save();render()}return}
+ if(d('frestart')){const x=(S.timers||[]).find(x=>x.id===d('frestart'));if(x){x.end=Date.now()+x.mins*6e4;x.id=Date.now().toString(36);delete x.ntfy;save();schedTimer(x);render()}return}
  if(d('agdel')!=null){S.accGoals.splice(+d('agdel'),1);save();render();return}
  if(d('bkr')){S.bkR=d('bkr');save();render();return}
- if(id==='ftAdd'){const n=$('#ftN').value.trim()||'Timer',m=num($('#ftM').value);if(!(m>0)){toast('Enter minutes');return}(S.timers=S.timers||[]).push({id:Date.now().toString(36),name:n.slice(0,40),mins:m,end:Date.now()+m*6e4});save();render();return}
+ if(id==='ftAdd'){const n=$('#ftN').value.trim()||'Timer',m=num($('#ftM').value);if(!(m>0)){toast('Enter minutes');return}const x={id:Date.now().toString(36),name:n.slice(0,40),mins:m,end:Date.now()+m*6e4};(S.timers=S.timers||[]).push(x);save();schedTimer(x);render();return}
  if(id==='agAdd'){const type=$('#agT').value,n=num($('#agN').value);if(!(n>0)){toast('Enter a target');return}const g={type,target:n};if(type==='kc'){g.metric=$('#agM').value;if(!g.metric){toast('Load your account first');return}}(S.accGoals=S.accGoals||[]).push(g);save();render();return}
  if(id==='padd'){const pid=+$('#ps').dataset.id||idOf($('#ps').value),q=num($('#pq').value),p=num($('#pp').value);if(!pid||!q||!p){toast('Pick an item, quantity and price');return}S.port.push({id:pid,qty:q,price:p,t:Date.now()});save();render();return}
  if(id==='bkAdd'){const bid=+$('#bkS').dataset.id||idOf($('#bkS').value),q=num($('#bkQ').value||'1');if(!bid||!q){toast('Pick an item and amount');return}bankAdd(bid,q);save();snap();render();return}

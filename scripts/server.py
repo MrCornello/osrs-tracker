@@ -81,6 +81,8 @@ def main():
     for t in S.get('timers') or []:
         if not isinstance(t, dict):
             continue
+        if t.get('ntfy'):
+            continue  # the app already scheduled this one on ntfy
         k = f"{t.get('id')}:{t.get('end')}"; live.add(k)
         if topic and k not in sent and isinstance(t.get('end'), (int, float)) and t['end'] <= now_ms:
             name = str(t.get('name') or 'Timer')[:40]
