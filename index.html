@@ -155,11 +155,13 @@ function clean(o){
  arr('port',x=>{if(withId(x)===false)return false;x.qty=N(x.qty);x.price=N(x.price);x.t=N(x.t);if(x.sold)x.sold=typeof x.sold==='object'?{price:N(x.sold.price),t:N(x.sold.t)}:undefined});
  arr('alerts',x=>{if(withId(x)===false)return false;x.price=N(x.price);x.dir=x.dir==='below'?'below':'above';x.fired=!!x.fired});
  arr('bankHist',x=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(x.d))return false;x.v=N(x.v)});
- arr('goals',x=>{x.target=N(x.target)});
+ arr('goals',x=>{x.target=N(x.target);x.id=N(x.id)||null;x.live=x.live?1:0});
+ if('keep' in o)o.keep=Array.isArray(o.keep)?[...new Set(o.keep.filter(x=>Number.isInteger(x)&&x>0))]:[];
  arr('accGoals',x=>{if(!['kc','clog','total'].includes(x.type)||(x.type==='kc'&&!/^[a-z_]+$/.test(x.metric)))return false;x.target=N(x.target)});
  arr('timers',x=>{if(typeof x.name!=='string')return false;x.name=x.name.slice(0,40);x.end=N(x.end);x.mins=N(x.mins);x.id=String(x.id||'').replace(/[^a-z0-9]/gi,'').slice(0,20)||String(x.end);x.ntfy=x.ntfy?1:0});
  arr('xpGoals',x=>{if(!/^[a-z_]+$/.test(x.skill))return false;x.level=N(x.level);x.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''});
  if('ff' in o){const f=o.ff&&typeof o.ff==='object'?o.ff:{};o.ff={cat:typeof f.cat==='string'?f.cat.slice(0,40):'',sort:['p','roi','mg','vol'].includes(f.sort)?f.sort:'p',mem:['mem','f2p'].includes(f.mem)?f.mem:'',maxP:N(f.maxP),minP:N(f.minP),minRoi:N(f.minRoi)}}
+ if('slay' in o&&typeof o.slay!=='string')delete o.slay;
  if('nowT' in o&&![.5,1,2,4].includes(o.nowT))delete o.nowT;
  if('nowI' in o&&!['any','low','calm','high'].includes(o.nowI))delete o.nowI;
  if('nowOff' in o)o.nowOff=Array.isArray(o.nowOff)?o.nowOff.filter(k=>['gp','pet','log','ca','dia','goal'].includes(k)):[];
@@ -539,9 +541,38 @@ function vBankMovers(){
  <p class="sub">Change in value of what you hold, last hour's average price against the one 24 hours ago.</p>
  <div id="mvList">${mvList()}</div>`;
 }
-function vGoals(){const total=bankVal();return `<h2>Goals</h2>
+// Item goals with live:1 follow the item's current buy price.
+const goalTarget=g=>g.live&&latest[g.id]?.high||g.target;
+// Guides name the gear they assume in brackets, e.g. "(Twisted bow)". True if that gear isn't in the bank list.
+function gearLacks(g){const m=g.n.match(/\(([^)]+)\)$/),id=m&&S.bank.length?idOf(m[1]):null;return!!id&&!S.bank.some(b=>b.id===+id)}
+// How to pay for a goal: coins first, then as few bank items as possible (instant-sell price after tax), then money making.
+function affordPlan(target,gid){
+ const short0=Math.max(0,target-(+S.cash||0)),keep=new Set(S.keep||[]);
+ const list=S.bank.filter(b=>b.qty>0&&b.id!==gid&&!keep.has(b.id)&&latest[b.id]?.low).map(b=>{const l=latest[b.id].low,u=l-tax(l,b.id);return{id:b.id,qty:b.qty,u,v:u*b.qty}}).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+ const all=list.reduce((q,x)=>q+x.v,0),sell=[];let rem=short0;
+ while(rem>0&&list.length){const need=x=>Math.ceil(rem/x.u)*x.u;let i=0;list.forEach((x,j)=>{if(x.v>=rem&&(list[i].v<rem||need(x)<need(list[i])))i=j});const x=list.splice(i,1)[0],n=Math.min(x.qty,Math.ceil(rem/x.u));sell.push({...x,n,got:n*x.u});rem-=n*x.u}
+ const ok=mmgRows(true).filter(g=>g.ok&&!gearLacks(g)).sort((a,b)=>b.p-a.p),best=ok.find(planOk),calm=ok.find(g=>g.i!=='High');
+ return{short:short0,rem:Math.max(0,rem),all,sell,ways:[best,calm].filter((g,i,a)=>g&&a.indexOf(g)===i)};
+}
+const hrs=h=>h<1?Math.max(1,Math.round(h*60))+' min':h<10?(Math.round(h*10)/10)+' hours':fmt(Math.round(h))+' hours';
+function affordBox(g){
+ const t=goalTarget(g),own=g.id&&S.bank.some(b=>b.id===g.id&&b.qty>0),k='aff-'+g.name;
+ if(own)return'<div class="sub up">You already have this in your bank.</div>';
+ const p=affordPlan(t,g.id||0);if(!p.short)return'<div class="sub up"><b>You have enough coins.</b></div>';
+ const kept=S.bank.filter(b=>(S.keep||[]).includes(b.id)&&map[b.id]);
+ return `<details data-fold="${esc(k)}" ${S.fold?.[k]===0?'open':''} style="margin-top:8px"><summary style="cursor:pointer;padding:6px 0"><b>How do I afford this?</b> <span class="sub">· ${short(p.short)} short${p.ways[0]?` · about ${hrs(p.short/p.ways[0].p)}`:''}</span></summary>
+ <div class="sub">You have ${short(+S.cash||0)} in coins and need ${short(t)}, so you're <b>${short(p.short)}</b> short.</div>
+ <div style="margin-top:8px"><b>Make the money</b></div>
+ ${p.ways.length?p.ways.map(w=>`<div style="border-top:1px solid var(--line);padding:6px 0"><div class="row" style="flex-wrap:nowrap"><a style="flex:1;color:inherit" href="https://oldschool.runescape.wiki${esc(w.u)}" target="_blank" rel="noopener">${esc(w.n)}</a><b>${hrs(p.short/w.p)}</b></div><div class="sub">${short(w.p)}/h · ${lvTxt(w.i)}${p.sell.length&&p.rem?` · ${hrs(p.rem/w.p)} if you also sell the items below`:''}</div></div>`).join(''):`<div class="sub">${mmg?.loading?'Loading…':acc?'No money guide fits your levels.':'Load your account under Account to see how long it takes.'}</div>`}
+ <div style="margin-top:8px"><b>Or sell from your bank</b></div>
+ ${p.sell.length?`<div class="sub">${p.rem?`Selling everything you don't keep gives ${short(p.all)}. You'd still be <b>${short(p.rem)}</b> short.`:'This is enough to buy it now:'}</div>
+ ${p.sell.slice(0,8).map(x=>`<div class="row" style="flex-wrap:nowrap;border-top:1px solid var(--line);padding:6px 0"><img onerror="this.style.visibility='hidden'" src="${icon(x.id)}" alt="" style="width:28px;height:28px;object-fit:contain"><span style="flex:1;min-width:0">${x.n>1?fmt(x.n)+'× ':''}${esc(map[x.id]?.name)}</span><b class="up">${short(x.got)}</b><button class="btn alt sm" data-keep="${x.id}">Keep</button></div>`).join('')}${p.sell.length>8?`<div class="sub">and ${fmt(p.sell.length-8)} more items worth ${short(p.sell.slice(8).reduce((q,x)=>q+x.got,0))}</div>`:''}`:`<div class="sub">${S.bank.length?'Nothing left to sell. Everything is marked Keep or has no price.':'Add your items under Bank → Items to see what you could sell.'}</div>`}
+ ${kept.length?`<div class="sub" style="margin-top:6px">Keeping (tap to allow selling):</div><div class="chips">${kept.map(b=>`<button class="chip" data-keep="${b.id}">${esc(map[b.id].name)} ×</button>`).join('')}</div>`:''}
+ <div class="sub" style="margin-top:6px">The app can't tell which items you use, so tap Keep on gear you need. Sale values are instant-sell prices after tax. Money per hour is the OSRS Wiki's average.</div></details>`;
+}
+function vGoals(){loadMmg();const total=bankVal();return `<h2>Goals</h2>
   <p class="sub">Goals track your whole bank value, coins included: <b class="gold">${short(total)}</b></p>
- ${S.goals.map((g,i)=>{const p=Math.min(100,total/g.target*100);return `<div class="card"><div class="row"><b style="flex:1">${esc(g.name)}</b><span class="sub">${short(total)} / ${short(g.target)}</span><button class="x" data-gdel="${i}" aria-label="Delete goal">×</button></div><div class="bar"><i style="width:${p}%"></i></div><div class="sub">${p.toFixed(1)}%${g.id&&latest[g.id]?' · live price '+short(latest[g.id].high):''}</div></div>`}).join('')}
+ ${S.goals.map((g,i)=>{const tg=goalTarget(g),p=Math.min(100,total/tg*100);return `<div class="card"><div class="row"><b style="flex:1">${esc(g.name)}</b><span class="sub">${short(total)} / ${short(tg)}</span><button class="x" data-gdel="${i}" aria-label="Delete goal">×</button></div><div class="bar"><i style="width:${p}%"></i></div><div class="sub">${p.toFixed(1)}%${g.id&&!g.live&&latest[g.id]?' · live price '+short(latest[g.id].high):''}</div>${affordBox(g)}</div>`}).join('')}
  <div class="card">${searchBox('gs','Goal item (sets target to its price)…')}<div class="row" style="margin-top:8px"><input id="gn" placeholder="Goal name" style="flex:2"><input id="gt" type="text" inputmode="decimal" placeholder="Target gp (e.g. 50m)" style="flex:1"><button class="btn" id="gadd">Add</button></div></div>`}
 
 /* ---------- XP math ---------- */
@@ -754,7 +785,9 @@ function petRows(){
  const info={};for(const [k,v] of Object.entries(petInfo?.d||{}))if(v&&typeof v==='object'){info[norm(k)]=v;if(v.pet_name)info[norm(v.pet_name)]=v}
  return a.map(it=>{const i=info[norm(it.name)]||{},dr=parseFloat(i.drop_rate);return{id:it.id,name:it.name||map[it.id]?.name||String(it.id),has:(+it.count||0)>0,date:it.date,hours:parseFloat(i.pet_hours)||null,kph:parseFloat(i.kills_per_hour)||null,rateTxt:dr>0?'1/'+fmt(dr):null}});
 }
-function petNext(){return petRows().filter(r=>!r.has&&r.hours).sort((a,b)=>a.hours-b.hours)[0]}
+// The Chompy chick only drops after the elite Western Provinces diary.
+const petLocked=r=>norm(r.name)==='chompychick'&&ws?.d?.achievement_diaries?.['Western Provinces']?.Elite?.complete===false;
+function petNext(){return petRows().filter(r=>!r.has&&r.hours&&!petLocked(r)).sort((a,b)=>a.hours-b.hours)[0]}
 const petBox=()=>`<div class="row"><button class="btn" id="clGo">${clog?'Refresh':'Load'}</button><span class="sub" style="flex:1">${clog?.d?.fromWs?`<b class="up">+${fmt(clog.d.fromWs)} newer from WikiSync</b> · `:''}${clog?.d?.last_checked?'Synced to TempleOSRS '+new Date(clog.d.last_checked*1e3).toLocaleString([], {dateStyle:'short',timeStyle:'short'}):''}</span></div>
  ${clogBusy?'<p class="sub">Loading…</p>':''}${clogErr?`<p class="sub err">${esc(clogErr)}</p>`:''}`;
 const petHelp=`<p class="sub">Pets come from your collection log on TempleOSRS (see Collection log for how it syncs). Pet times are TempleOSRS averages using the most efficient method.</p>`;
@@ -769,13 +802,13 @@ ${dryPart()}
  ${petHelp}`;
 }
 function vNextPet(){
- const h=S.npH||10,rows=petRows().filter(r=>!r.has&&r.hours).sort((a,b)=>a.hours-b.hours);
+ const h=S.npH||10,rows=petRows().filter(r=>!r.has&&r.hours).sort((a,b)=>petLocked(a)-petLocked(b)||a.hours-b.hours);
  const chance=r=>1-Math.exp(-h/r.hours);
  return `<h2>Easiest next pet</h2>${petBox()}
  <p class="sub">Your missing pets, quickest first, using TempleOSRS's average hours for the most efficient method. The chance is how likely you are to get each pet in the hours you set.</p>
  <label class="sub">Hours I'll play for it<input id="npH" type="text" inputmode="decimal" value="${h}"></label>
- ${clog?(rows.length?rows.slice(0,40).map((r,i)=>`<div class="card"><div class="row"><b style="flex:1">${i+1}. ${esc(r.name)}</b><b class="gold">${fmt(r.hours)} h</b></div>
- <div class="sub">${r.rateTxt?'Drop rate '+esc(r.rateTxt)+' · ':''}${r.kph?fmt(r.kph)+' kills/actions per hour · ':''}${(chance(r)*100).toFixed(1)}% chance in ${h} h</div>
+ ${clog?(rows.length?rows.map((r,i)=>`<div class="card"><div class="row"><b style="flex:1">${i+1}. ${esc(r.name)}</b><b class="gold">${fmt(r.hours)} h</b></div>
+ ${petLocked(r)?'<div class="sub down">Can\'t drop until you finish the elite Western Provinces diary.</div>':''}<div class="sub">${r.rateTxt?'Drop rate '+esc(r.rateTxt)+' · ':''}${r.kph?fmt(r.kph)+' kills/actions per hour · ':''}${(chance(r)*100).toFixed(1)}% chance in ${h} h</div>
  <div class="bar" style="margin-top:6px"><i style="width:${chance(r)*100}%"></i></div></div>`).join(''):'<p class="sub">No missing pets with time data.</p>'):'<p class="sub">Tap Load to calculate.</p>'}
  ${petHelp}`;
 }
@@ -973,6 +1006,9 @@ const NOW_ACTS=[
  {n:'Chompy bird hunting',l:['chompy_bird_hunting'],q:['Big Chompy Bird Hunting'],pd:['Western Provinces','Elite'],i:'Moderate'},{n:'Herbiboar',l:[],p:['Herbi'],q:['Bone Voyage'],s:{Hunter:80,Herblore:31},i:'Moderate'},{n:'Rooftop Agility',p:['Giant squirrel'],i:'Moderate'},
  {n:'Thieving',l:[],p:['Rocky'],i:'Moderate',g:/^$/},{n:'Woodcutting',l:[],p:['Beaver'],i:'Low',g:/^$/},{n:'Mining',l:[],p:['Rock golem'],i:'Low',g:/^$/},{n:'Fishing',l:[],p:['Heron'],i:'Low',g:/^$/},{n:'Chinchompa hunting',l:[],p:['Baby chinchompa'],i:'High',g:/chinchompa/i}
 ];
+// Slayer task -> activities that count for it (task categories from the OSRS Wiki's monster pages).
+const TASKS={'Abyssal demons':['Abyssal Sire'],Araxytes:['Araxxor'],Aviansie:["Kree'arra"],Bears:['Callisto / Artio'],'Black demons':['Skotizo'],'Black dragons':['King Black Dragon'],'Blue dragons':['Vorkath'],'Cave krakens':['Kraken'],Cows:['Brutus'],Dagannoth:['Dagannoth Kings'],'Fire giants':['Royal Titans'],Gargoyles:['Grotesque Guardians'],'Greater demons':["K'ril Tsutsaroth",'Skotizo'],Gryphons:['Shellbane gryphon'],Hellhounds:['Cerberus'],'Hill giants':['Obor'],Hydras:['Alchemical Hydra'],'Ice giants':['Royal Titans'],Kalphites:['Kalphite Queen'],'Lesser nagua':['Amoxliatl'],'Moss giants':['Bryophyta'],Rats:['Scurrius'],Scorpions:['Scorpia'],Skeletons:["Vet'ion / Calvar'ion"],'Smoke devils':['Thermonuclear Smoke Devil'],Spiders:['Araxxor','Sarachnis','Venenatis / Spindel'],TzHaar:['Fight Caves','The Inferno'],Zombies:['Vorkath']};
+const taskOf=()=>S.slay==='none'||Object.hasOwn(TASKS,S.slay||'')?S.slay:'';
 const NOW_KINDS=[['gp','Money'],['pet','Pets'],['log','Log'],['ca','Combat tasks'],['dia','Diaries'],['goal','My goals']],NOW_T=[[.5,'30 min'],[1,'1 hour'],[2,'2 hours'],[4,'4 hours']],NOW_I=[['any','Anything'],['low','AFK'],['calm','Relaxed'],['high','Active']];
 const CA_W={Easy:1,Medium:1,Hard:.7,Elite:.35,Master:.1,Grandmaster:0};
 // Missing requirements for an activity: [['Slayer 91 (you have 90)', gap]]. Unknown data never locks anything.
@@ -990,14 +1026,15 @@ function nowRows(){
  const items=clog?.d?.items&&!Array.isArray(clog.d.items)?clog.d.items:{},pets=petRows(),pById=new Map(pets.map(x=>[x.id,x])),bosses=acc?.latestSnapshot?.data?.bosses||{};
  const caDone=new Set((ws?.d?.combat_achievements||[]).map(Number)),caKnown=Array.isArray(ws?.d?.combat_achievements),di=ws?.d?.achievement_diaries;
  const dTodo=di?Object.keys(di).flatMap(r=>diaryTodo(r).map(x=>({...x,r}))).filter(x=>x.lv.k!=='no'):[];
- const every=mmgRows(true),guides=every.filter(g=>!g.miss.length),inBank=new Set(S.bank.map(b=>b.id)),used=new Set();
- // Guides name the gear they assume in brackets, e.g. "(Twisted bow)". Prefer gear that is in the bank list.
- const lacks=g=>{const m=g.n.match(/\(([^)]+)\)$/),id=m&&S.bank.length?idOf(m[1]):null;return!!id&&!inBank.has(+id)};
+ const every=mmgRows(true),guides=every.filter(g=>!g.miss.length),used=new Set();
+ // Prefer guides whose gear is in the bank list.
+ const lacks=gearLacks,task=taskOf(),onTask=new Set(TASKS[task]||[]);
  const pick=l=>[...l].sort((a,b)=>lacks(a)-lacks(b)||(lacks(a)?a.p-b.p:b.p-a.p))[0];
  const out=[],near=[];
  for(const a of NOW_ACTS){
   const re=a.g||new RegExp(a.n.replace(/^The /,'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),all=every.filter(g=>re.test(g.n));all.forEach(g=>used.add(g.n));
   const lock=nowLocks(a);if(lock.length){if(lock.length===1)near.push({n:a.n,need:lock[0][0],gap:lock[0][1]});continue}
+  const slay=onTask.has(a.n);if(a.x===SL&&task&&!slay)continue;
   if((a.t||0)>T)continue;
   const mine=guides.filter(g=>re.test(g.n)),g=pick(mine.filter(x=>okI(x.i))),i=g?.i||a.i||mine[0]?.i||all[0]?.i||'High';if(!okI(i))continue;
   const cats=(a.l||[Object.keys(items).find(k=>norm(k).replace(/^the/,'')===norm(a.n).replace(/^the/,''))]).filter(Boolean),slots=new Map(cats.flatMap(c=>Array.isArray(items[c])?items[c]:[]).map(x=>[x.id,x]));
@@ -1019,7 +1056,7 @@ function nowRows(){
   // the player's own kill count goals
   const ks=(a.k||[Object.keys(bosses).find(k=>norm(k).replace(/^the/,'')===norm(a.n).replace(/^the/,''))]).filter(Boolean),kc=ks.reduce((q,k)=>q+Math.max(0,bosses[k]?.kills||0),0),boss=ks.length>0;
   if(!off.has('goal'))for(const go of S.accGoals||[])if(go.type==='kc'&&ks.includes(go.metric)){const v=accGoalVal(go)??0;if(v<go.target)why.push({k:'goal',v:1,h:`${esc(cap(go.metric))}: ${fmt(v)} of ${fmt(go.target)} kc`})}
-  out.push({a,n:a.n,i,lacks:!!g&&lacks(g),est:!g&&!mine.length&&!all.length,T,g,kph,kc,boss,why,f:(a.f||1)*(!boss?1:kc?.5+.5*Math.min(1,kc/20):.4)*(g?.missRec.length?.85:1),x:a.x});
+  out.push({a,n:a.n,i,lacks:!!g&&lacks(g),est:!g&&!mine.length&&!all.length,T,g,kph,kc,boss,why,slay,f:(slay?1.5*(a.x===SL?1:a.f||1):a.f||1)*(!boss?1:kc?.5+.5*Math.min(1,kc/20):.4)*(g?.missRec.length?.85:1),x:slay&&a.x===SL?'':a.x});
  }
  // Money guides that don't belong to any activity above
  guides.filter(g=>!used.has(g.n)&&g.ok&&okI(g.i)&&!lacks(g)).sort((a,b)=>b.p-a.p).slice(0,3).forEach(g=>out.push({n:g.n,i:g.i,T,g,why:[],f:1}));
@@ -1030,6 +1067,7 @@ function nowRows(){
 let nowN=5;
 function nowCard(r,i){
  const url=r.g?'https://oldschool.runescape.wiki'+r.g.u:'https://oldschool.runescape.wiki/w/Special:Search?go=Go&search='+encodeURIComponent(r.n.split(' / ')[0]),note=[];
+ if(r.slay)note.push('<b class="up">Counts for your Slayer task</b>');
  if(r.boss)note.push(r.kc?`${fmt(r.kc)} kc so far${r.kph?`, up to ${fmt(r.kph*r.T)} more in this session`:''}`:'You have no kills here yet');
  if(r.boss&&r.kc<10)note.push('Expect less money and slower kills while you learn it');
  if(r.lacks)note.push("The money assumes gear that isn't in your bank list");
@@ -1042,11 +1080,13 @@ function nowCard(r,i){
 function vNow(){
  loadWS();loadMmg();
  if(!acc||!clog)return `<h2>What should I do now?</h2><p class="sub">Load your account under Stats and your collection log under Collection first. The planner needs both.</p>`;
- const {T,rows,near}=nowRows(),off=new Set(S.nowOff||[]);
+ const task=taskOf(),{T,rows,near}=nowRows(),off=new Set(S.nowOff||[]);
  return `<h2>What should I do now?</h2>
  <div class="card"><div class="sub">How long will you play?</div><div class="chips">${NOW_T.map(([k,l])=>`<button class="chip ${k===T?'on':''}" data-nowt="${k}">${l}</button>`).join('')}</div>
  <div class="sub" style="margin-top:6px">What are you in the mood for?</div><div class="chips">${NOW_I.map(([k,l])=>`<button class="chip ${k===(S.nowI||'any')?'on':''}" data-nowi="${k}">${l}</button>`).join('')}</div>
- <div class="sub" style="margin-top:6px">What counts?</div><div class="chips">${NOW_KINDS.map(([k,l])=>`<button class="chip ${off.has(k)?'':'on'}" data-nowk="${k}">${l}</button>`).join('')}</div></div>
+ <div class="sub" style="margin-top:6px">What counts?</div><div class="chips">${NOW_KINDS.map(([k,l])=>`<button class="chip ${off.has(k)?'':'on'}" data-nowk="${k}">${l}</button>`).join('')}</div>
+ <label class="sub" style="display:block;margin-top:6px">Your Slayer task<select id="nowS"><option value="">Not set</option><option value="none" ${task==='none'?'selected':''}>No task, or another one</option>${Object.keys(TASKS).map(k=>`<option ${task===k?'selected':''}>${esc(k)}</option>`).join('')}</select></label></div>
+ ${task&&task!=='none'&&!rows.some(r=>r.slay)?`<p class="sub">No boss for your ${esc(task.toLowerCase())} task fits right now. It may be locked, or your time and mood may rule it out.</p>`:''}
  ${rows.length?rows.slice(0,nowN).map(nowCard).join(''):`<p class="sub">${ws?.loading||mmg?.loading?'Loading…':'Nothing fits. Pick a longer session, another mood or turn on more under "What counts?".'}</p>`}
  ${rows.length>nowN?`<button class="btn alt sm" data-nowmore="1" style="width:100%;margin-top:4px">Show more (${fmt(rows.length-nowN)})</button>`:''}
  ${fold('near','Almost unlocked',near.length?`<div class="card">${near.map(x=>`<div style="padding:4px 0"><b>${esc(x.n)}</b> <span class="sub">needs ${esc(x.need)}</span></div>`).join('')}</div>`:'',near.length?String(near.length):'',1)}
@@ -1105,7 +1145,7 @@ async function loadMmg(){
  try{const r=await fetch('data/mmg.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status===404?"The wiki guides haven't been fetched yet. Your GitHub repo fetches them every 3 hours.":'HTTP '+r.status);
   mmg={t:Date.now(),d:await r.json()};mmgErr='';try{localStorage.setItem('osrs-mmg',JSON.stringify(mmg))}catch(e){}}
  catch(e){mmg=old?.d?{...old,loading:0,t:Date.now()}:{d:null,t:Date.now()-354e4};mmgErr=String(e.message||e)}
- if(tab==='watch'||tab==='home'||(tab==='account'&&subOf('account')==='now'))render();
+ if(tab==='watch'||tab==='home'||(tab==='account'&&subOf('account')==='now')||(tab==='bank'&&subOf('bank')==='goals'))render();
 }
 function lvlOf(k){if(k==='combat level')return acc?.combatLevel;return acc?.latestSnapshot?.data?.skills?.[k]?.level}
 const MMG_PLAN={any:'Any method',nohigh:'No end-game bossing',easy:'Low or moderate intensity only'};
@@ -1307,6 +1347,7 @@ function renderDetail(){
  ${S.alerts.filter(a=>a.id===id).map(a=>`<p class="sub">🔔 ${a.dir} ${fmt(a.price)}</p>`).join('')}
  <h2>Favorites</h2>
  <div class="row">${w?`<select id="wg" style="flex:1"><option value="">No group</option>${S.groups.map(g=>`<option ${w.group===g?'selected':''}>${esc(g)}</option>`).join('')}</select><button class="btn alt" id="wdel">★ Remove</button>`:`<button class="btn" id="wadd">☆ Add to favorites</button>`}</div>
+ <button class="btn alt" id="gaff" style="margin-top:8px;width:100%">How do I afford this?</button>
  <p class="sub"><a class="gold" href="https://prices.runescape.wiki/osrs/item/${id}" target="_blank" rel="noopener">Open on OSRS Wiki prices</a></p>`;
 }
 function openDetail(id){detail=+id;$('#sheet').classList.add('open');renderDetail()}
@@ -1330,6 +1371,7 @@ document.addEventListener('click',async e=>{
  if(d('mdir')){moverDir=d('mdir');render();return}
  if(d('step')){step=d('step');renderDetail();return}
  if(d('pdel')!=null){S.port.splice(+d('pdel'),1);save();render();return}
+ if(d('keep')){const k=+d('keep');S.keep=(S.keep||[]).includes(k)?S.keep.filter(x=>x!==k):[...(S.keep||[]),k];save();render();return}
  if(d('gdel')!=null){S.goals.splice(+d('gdel'),1);save();render();return}
  if(d('rdel')!=null){S.recipes.splice(+d('rdel'),1);save();render();return}
  if(d('adel')!=null){S.alerts.splice(+d('adel'),1);save();render();return}
@@ -1376,13 +1418,14 @@ document.addEventListener('click',async e=>{
  if(id==='syOff'){SY={};saveSY();render();toast('This device no longer syncs');return}
  if(id==='caAdd'){const n=$('#caN').value.trim(),x=+$('#caX').value;if(!n||!x){toast('Enter name and XP');return}S.customActs.push([n,x,parseLines($('#caI').value),parseLines($('#caO').value),S.calcSkill||'prayer']);save();render();return}
  if(id==='accGo'||id==='accUpd'){S.rsn=$('#rsn').value.trim();save();acc=null;loadAcc(id==='accUpd');return}
- if(id==='gadd'){const n=$('#gn').value.trim(),tg=num($('#gt').value);if(!n||!tg){toast('Enter a name and target');return}S.goals.push({name:n,target:tg,id:+$('#gs').dataset.id||null});save();render();return}
+ if(id==='gadd'){const n=$('#gn').value.trim(),tg=num($('#gt').value);if(!n||!tg){toast('Enter a name and target');return}{const gi=+$('#gs').dataset.id||null;S.goals.push({name:n,target:tg,id:gi,live:gi&&latest[gi]?.high===tg?1:0});S.fold=S.fold||{};S.fold['aff-'+n]=0}save();render();return}
  if(id==='radd'){const o=$('#ro').value.trim();if(!idOf(o)){toast('Product not found: check the exact item name');return}
   const ins=$('#ri').value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const m=s.match(/^(\d+)\s*x?\s+(.+)$/i);return m?[m[2].trim(),+m[1]]:[s,1]});
   const bad=ins.filter(([n])=>!idOf(n));if(!ins.length||bad.length){toast('Not found: '+(bad.map(b=>b[0]).join(', ')||'no parts'));return}
   S.recipes.push({name:map[idOf(o)].name,out:map[idOf(o)].name,inputs:ins.map(([n,q])=>[map[idOf(n)].name,q])});save();render();return}
  if(id==='rreset'){S.recipes=JSON.parse(JSON.stringify(DEF_RECIPES));save();render();return}
  if(id==='aadd'){const p=num($('#ap').value);if(!p){toast('Enter a price');return}S.alerts.push({id:detail,dir:$('#adir').value,price:p,fired:false});save();checkAlerts();renderDetail();toast('Alert added');return}
+ if(id==='gaff'){const p=latest[detail]?.high;if(!p){toast('No price for this item');return}let g=S.goals.find(x=>x.id===detail);if(!g){g={name:map[detail].name,target:p,id:detail,live:1};S.goals.push(g)}S.fold=S.fold||{};S.fold['aff-'+g.name]=0;S.sub.bank='goals';tab='bank';save();closeDetail();scrollTo(0,0);return}
  if(id==='wadd'){S.watch.push({id:detail,group:''});save();renderDetail();render();return}
  if(id==='wdel'){S.watch=S.watch.filter(w=>w.id!==detail);save();closeDetail();return}
  if(id==='gradd'){const n=$('#grn').value.trim();if(n&&!S.groups.includes(n)){S.groups.push(n);save();render()}return}
@@ -1402,6 +1445,7 @@ document.addEventListener('change',e=>{
  if(id==='cXp'){S.calcXp=num(e.target.value)||0;S.calcXpSkill=S.calcSkill||'prayer';save();render()}
  if(id==='cTl'){S.calcTarget=+e.target.value;save();render()}
  if(id==='cM'){S.mult=parseFloat(e.target.value)||1;save();render()}
+ if(id==='nowS'){S.slay=e.target.value;nowN=5;save();render();return}
  if(id==='mmP'){S.mmgPlan=e.target.value;save();render()}
  if(id==='mmC'){S.mmgCat=e.target.value;save();render()}
  if(id==='mmI'){S.mmgInt=e.target.value;save();render()}

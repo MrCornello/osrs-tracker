@@ -25,6 +25,7 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
   - `diaries.json` has every achievement diary task with its requirements, from the OSRS Wiki diary pages (`scripts/diary.py`). Rows are in the same order as WikiSync's true/false lists.
   - `clog-seen.json` holds the first-seen time of drops WikiSync has but TempleOSRS hasn't (`scripts/seen.py`). `mergeLog()` adds them to the log, but only ids TempleOSRS lists: WikiSync also returns recolours that aren't separate slots.
   - The session planner (Account → What now?, `nowRows()`) combines these files. `NOW_ACTS` lists its activities with access requirements checked against the OSRS Wiki; effort levels and ranking weights without a wiki guide are our own estimates.
+  - `TASKS` maps Slayer tasks to planner activities, from the `cat` field on the wiki's monster pages.
   - `ca.json` lists every combat achievement as `[id, name, tier, monster, type, task]`, from the OSRS Wiki bucket API (`scripts/ca.py`). WikiSync gives the ids that are done.
   - `slots.json` maps item ids to equipment slots, from the OSRS Wiki bucket API (`scripts/cats.py`). The bank uses it for its sections; other sections are matched by item name in `catOf()`.
 - `scripts/mmg.py`: parses the wiki guide table into `data/mmg.json`.
