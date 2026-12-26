@@ -855,7 +855,7 @@ function luckCard(bare){const L=luck();if(!L)return'';const good=L.actual>=L.exp
 
 /* ---------- Combat achievements and diaries (WikiSync) ---------- */
 // data/wikisync.json and data/ca.json are written by GitHub Actions (same origin).
-let ws=null,diaries=null,caList=null,caQ='',caN=40;
+let ws=null,diaries=null,caList=null,caQ='',caN=40,caSugN=8;
 async function loadWS(){if(ws?.loading||(ws&&Date.now()-ws.t<6e5))return;ws={...(ws||{}),loading:1};
  try{const [a,b,c]=await Promise.all(['data/wikisync.json','data/ca.json','data/diaries.json'].map(u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)));
   ws={t:Date.now(),d:a&&typeof a==='object'?a:null};diaries=c&&typeof c==='object'?c:null;caList=Array.isArray(b)?b.filter(x=>Array.isArray(x)&&x.length>=6):null}
@@ -874,6 +874,48 @@ function caListHtml(){
  <div>${esc(x.task)}</div><div class="sub">${esc(x.mon)} · ${esc(x.type)}</div></div>`).join('')||'<p class="sub">Nothing matches.</p>'}
  ${r.length>caN?`<button class="btn alt" data-camore="1" style="width:100%">Show ${fmt(Math.min(40,r.length-caN))} more (${fmt(r.length-caN)} left)</button>`:''}`;
 }
+// Reward tiers need every point of the tasks up to and including that tier (OSRS Wiki, Combat Achievements), so they follow new tasks.
+function caNext(pts){let need=0;for(const t of CA_TIERS){need+=caList.filter(x=>x[2]===t).length*CA_PTS[t];if(pts<need)return{t,need}}return null}
+// Wise Old Man boss names for monsters where the hiscores count the same kills as the kill count tasks.
+const CA_KC={'Barrows':['barrows_chests'],'Moons of Peril':['lunar_chests'],"Kree'arra":['kreearra'],'Crystalline Hunllef':['the_gauntlet'],'Corrupted Hunllef':['the_corrupted_gauntlet'],'Royal Titans':['the_royal_titans'],'The Nightmare':['nightmare'],"Phosani's Nightmare":['phosanis_nightmare'],'Leviathan':['the_leviathan'],'Whisperer':['the_whisperer'],'TzTok-Jad':['tztok_jad'],'TzKal-Zuk':['tzkal_zuk'],'Tombs of Amascut: Entry Mode':['tombs_of_amascut','tombs_of_amascut_expert'],'Tombs of Amascut: Expert Mode':['tombs_of_amascut_expert'],
+ // these scores mix modes or count something else than the tasks do
+ 'Tombs of Amascut':[],'Doom of Mokhaiotl':[]};
+// Requirements for monsters that aren't in NOW_ACTS.
+const CA_REQ={'Tormented Demon':{q:['While Guthix Sleeps']},'Demonic Gorilla':{q:['Monkey Madness II']},'Glough':{q:['Monkey Madness II']},'Galvek':{q:['Dragon Slayer II']},'Fragment of Seren':{q:['Song of the Elves']},'Basilisk Knight':{q:['The Fremennik Exiles'],s:{Slayer:60}},
+ 'Aberrant Spectre':{s:{Slayer:60}},'Bloodveld':{s:{Slayer:50}},'Wyrm':{s:{Slayer:62}},'Kurask':{s:{Slayer:70}},'Skeletal Wyvern':{s:{Slayer:72}},'Gargoyle':{s:{Slayer:75}},'Hespori':{s:{Farming:65}}};
+// Effort weights are our own estimates: the wiki has no time per task.
+const CA_TIER_W={Easy:1,Medium:2,Hard:4,Elite:12,Master:30,Grandmaster:80},CA_TYPE_W={Mechanical:1,Restriction:1.2,Stamina:1.5,'Kill Count':2,Perfection:3,Speed:3.5};
+const CA_LONG=/^(Chambers|Theatre|Tombs)|Hunllef|Nightmare|^Tz|Colosseum/;
+function caKills(mon){
+ const b=acc?.latestSnapshot?.data?.bosses||{},n=norm(mon),ks=CA_KC[mon]||Object.keys(b).filter(k=>norm(k)===n);
+ const v=ks.map(k=>b[k]?.kills).filter(x=>x>0);return v.length?v.reduce((a,x)=>a+x,0):null; // -1 is unranked, so unknown
+}
+// Remaining unlocked tasks, quickest first: nearly finished kill counts, then by estimated effort per point.
+function caSuggest(){
+ const done=new Set((ws?.d?.combat_achievements||[]).map(Number)),mons=new Map(),rows=[];let synced=0;
+ const info=mon=>{if(!mons.has(mon)){const n=norm(mon),a=CA_REQ[mon]||NOW_ACTS.find(x=>(x.m||[x.n]).some(y=>norm(y)===n));mons.set(mon,{kc:caKills(mon),lock:!!a&&nowLocks(a).length>0})}return mons.get(mon)};
+ for(const [id,name,tier,mon,type,task] of caList||[]){
+  if(done.has(id))continue;const {kc,lock}=info(mon);if(lock)continue;
+  const m=type==='Kill Count'&&!/within|level|challenge|without/i.test(task)?task.match(/^(?:Kill|Defeat|Complete|Open) [^,]*?(?:(\d+) times|once)?\.$/):null;
+  const left=m&&kc!=null?(+m[1]||1)-kc:null;
+  if(left!=null&&left<=0){synced++;continue}
+  const work=left!=null?left*(CA_LONG.test(mon)?8:1):null,near=work!=null&&work<=25;
+  rows.push({id,name,tier,mon,task,type,kc,left,near,w:near?work:CA_TIER_W[tier]*(CA_TYPE_W[type]||2)*(kc!=null?1:2.5)/CA_PTS[tier]});
+ }
+ return{synced,rows:rows.sort((a,b)=>b.near-a.near||a.w-b.w||a.mon.localeCompare(b.mon)||a.id-b.id)};
+}
+function caNextHtml(){
+ const done=new Set((ws?.d?.combat_achievements||[]).map(Number)),pts=caList.reduce((a,x)=>a+(done.has(x[0])?CA_PTS[x[2]]:0),0),nx=caNext(pts);
+ if(!nx)return '<div class="card"><b class="up">Every reward tier reached</b></div>';
+ const {rows,synced}=caSuggest(),show=rows.slice(0,caSugN),sum=show.reduce((a,x)=>a+CA_PTS[x.tier],0),gap=nx.need-pts;
+ return `<div class="card"><div class="row"><b style="flex:1">Next reward tier: <span class="gold">${nx.t}</span></b><span class="sub">${fmt(pts)} / ${fmt(nx.need)}</span></div>
+ <div class="bar"><i style="width:${pts/nx.need*100}%"></i></div>
+ <p style="margin:8px 0 0"><b>${fmt(gap)} point${gap===1?'':'s'} to go.</b> ${show.length?`The ${fmt(show.length)} task${show.length===1?'':'s'} below give${show.length===1?'s':''} ${fmt(sum)}.`:''}</p>
+ ${show.map(x=>`<div style="padding:8px 0 0"><div class="row"><b style="flex:1">${esc(x.name)}</b><span class="sub">${esc(x.tier)} · ${CA_PTS[x.tier]} pt</span></div><div>${esc(x.task)}</div><div class="sub">${esc(x.mon)}${x.left!=null?` · <span class="up">${fmt(x.left)} to go</span>`:x.kc!=null?` · ${fmt(x.kc)} kills so far`:''}</div></div>`).join('')}
+ ${rows.length>caSugN?`<button class="btn alt sm" data-casug="1" style="width:100%;margin-top:10px">Show ${fmt(Math.min(8,rows.length-caSugN))} more</button>`:''}
+ ${synced?`<p class="sub">${fmt(synced)} task${synced===1?' looks':'s look'} done already from your kill counts. Log in with WikiSync on to update.</p>`:''}
+ <p class="sub">Quickest first, by our own estimate. Bosses you haven't unlocked are left out.</p></div>`;
+}
 function vCA(){
  loadWS();
  if(!ws?.d)return `<h2>Combat achievements</h2><p class="sub">${ws?.loading||!ws?'Loading…':'No WikiSync data yet. Install the <b>WikiSync</b> plugin in RuneLite and log in once; the app picks it up within 3 hours.'}</p>`;
@@ -883,6 +925,7 @@ function vCA(){
  const nd=CA_TIERS.reduce((a,t)=>a+by[t].d,0);
  return `<h2>Combat achievements</h2>
  <div class="grid"><div class="stat"><span>Tasks done</span><b class="gold">${fmt(nd)} / ${fmt(caList.length)}</b></div><div class="stat"><span>Points</span><b>${fmt(pts)} / ${fmt(tot)}</b></div></div>
+ <div id="caNext">${caNextHtml()}</div>
  <div class="card">${CA_TIERS.map(t=>`<div data-cat="${t}" style="cursor:pointer;padding:4px 0"><div class="row"><span style="flex:1">${t}</span><span class="sub ${by[t].d===by[t].n?'up':''}">${by[t].d} / ${by[t].n}</span></div><div class="bar"><i style="width:${by[t].n?by[t].d/by[t].n*100:0}%"></i></div></div>`).join('')}</div>
  ${wsWhen()}
  <div class="card"><input id="caQ" type="search" placeholder="Search boss or task…" value="${esc(caQ)}" autocomplete="off">
@@ -1391,6 +1434,7 @@ document.addEventListener('click',async e=>{
  if(d('nowk')){const o=new Set(S.nowOff||[]),k=d('nowk');o.has(k)?o.delete(k):o.add(k);S.nowOff=[...o];save();render();return}
  if(d('nowmore')){nowN+=10;render();return}
  if(d('dif')){S.diF=d('dif');save();render();return}
+ if(d('casug')){caSugN+=8;$('#caNext').innerHTML=caNextHtml();return}
  if(d('camore')){caN+=40;$('#caList').innerHTML=caListHtml();return}
  if(d('caf')){S.caF=d('caf');caN=40;save();render();return}
  if(d('cat')!=null){S.caT=d('cat');caN=40;save();render();return}
