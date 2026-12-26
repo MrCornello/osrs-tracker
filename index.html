@@ -99,6 +99,7 @@ body.osrs .chip{background:#5a4b38;color:var(--gold);border:1px solid #2b241b;bo
 body.osrs .chip.on{background:var(--gold);color:#2b1d0e;border-color:var(--gold)}
 /* Parchment surfaces: dark text inside */
 body.osrs .card,body.osrs .stat,body.osrs .ichart .cht,body.osrs #toast{--ink:#2b1d0e;--dim:#5a4022;--gold:#7a1f0e;--up:#0d6b20;--down:#a3200f;--line:#8f7a59;color:var(--ink);background:#c8b58e;border:2px solid #6b5a43;border-radius:4px;box-shadow:0 2px 0 #00000055}
+body.osrs .card .chip.on{background:#4a3f2f;color:#ffcf3f;border-color:#2b241b}
 body.osrs .card .card,body.osrs .card .stat{box-shadow:none;background:#d6c59f}
 body.osrs .card input,body.osrs .card select{background:#efe3c4;color:#2b1d0e;border-color:#8f7a59}
 body.osrs .card .btn,body.osrs .stat .btn{color:#ffcf3f}
@@ -159,6 +160,9 @@ function clean(o){
  arr('timers',x=>{if(typeof x.name!=='string')return false;x.name=x.name.slice(0,40);x.end=N(x.end);x.mins=N(x.mins);x.id=String(x.id||'').replace(/[^a-z0-9]/gi,'').slice(0,20)||String(x.end);x.ntfy=x.ntfy?1:0});
  arr('xpGoals',x=>{if(!/^[a-z_]+$/.test(x.skill))return false;x.level=N(x.level);x.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''});
  if('ff' in o){const f=o.ff&&typeof o.ff==='object'?o.ff:{};o.ff={cat:typeof f.cat==='string'?f.cat.slice(0,40):'',sort:['p','roi','mg','vol'].includes(f.sort)?f.sort:'p',mem:['mem','f2p'].includes(f.mem)?f.mem:'',maxP:N(f.maxP),minP:N(f.minP),minRoi:N(f.minRoi)}}
+ if('nowT' in o&&![.5,1,2,4].includes(o.nowT))delete o.nowT;
+ if('nowI' in o&&!['any','low','calm','high'].includes(o.nowI))delete o.nowI;
+ if('nowOff' in o)o.nowOff=Array.isArray(o.nowOff)?o.nowOff.filter(k=>['gp','pet','log','ca','dia','goal'].includes(k)):[];
  if('diF' in o&&!['all','can'].includes(o.diF))delete o.diF;
  if('caF' in o&&!['todo','done','all'].includes(o.caF))delete o.caF;
  if('caT' in o&&!['','Easy','Medium','Hard','Elite','Master','Grandmaster'].includes(o.caT))delete o.caT;
@@ -300,7 +304,7 @@ function bindSearch(idp,onPick,star){
 const TABS=[['home','Home'],['bank','Bank'],['watch','Prices'],['account','Account'],['collection','Collection']];
 // Simple line icons (own design) for the bottom bar.
 const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',bank:'<rect x="3" y="7" width="18" height="13" rx="1"/><path d="M3 11h18M10 11v3h4v-3M7 7V5h10v2"/>',watch:'<path d="M3 20h18M5 16l5-6 4 3 6-8"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',collection:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'};
-const SUBS={bank:[['items','Items'],['movers','Last 24h'],['trades','Trades'],['goals','Goals']],watch:[['list','Favorites'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['xpgoals','Goals'],['records','Records'],['ca','Combat tasks'],['diary','Diaries'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
+const SUBS={bank:[['items','Items'],['movers','Last 24h'],['trades','Trades'],['goals','Goals']],watch:[['list','Favorites'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['now','What now?'],['xpgoals','Goals'],['records','Records'],['ca','Combat tasks'],['diary','Diaries'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
 // Old links (before the 5-tab layout) still work.
 function route(t,k){if(k==='dry')k='pets';if(t==='market')return k==='calc'?['account','calc']:['watch',k];if(t==='account'&&['clog','pets','nextpet','dry','farming'].includes(k))return['collection',k];return[t,k]}
 const subOf=t=>SUBS[t].some(x=>x[0]===S.sub[t])?S.sub[t]:SUBS[t][0][0];
@@ -822,7 +826,7 @@ let ws=null,diaries=null,caList=null,caQ='',caN=40;
 async function loadWS(){if(ws?.loading||(ws&&Date.now()-ws.t<6e5))return;ws={...(ws||{}),loading:1};
  try{const [a,b,c]=await Promise.all(['data/wikisync.json','data/ca.json','data/diaries.json'].map(u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)));
   ws={t:Date.now(),d:a&&typeof a==='object'?a:null};diaries=c&&typeof c==='object'?c:null;caList=Array.isArray(b)?b.filter(x=>Array.isArray(x)&&x.length>=6):null}
- catch(e){ws={t:Date.now(),d:null}}if(tab==='account')render()}
+ catch(e){ws={t:Date.now(),d:null}}if(tab==='account'||tab==='home')render()}
 const CA_TIERS=['Easy','Medium','Hard','Elite','Master','Grandmaster'],CA_PTS={Easy:1,Medium:2,Hard:3,Elite:4,Master:5,Grandmaster:6};
 const wsWhen=()=>ws?.d?.timestamp?`<p class="sub">From WikiSync, fetched ${esc(new Date(ws.d.timestamp).toLocaleString([], {dateStyle:'short',timeStyle:'short'}))}. WikiSync only learns about new progress when you play with the RuneLite <b>WikiSync</b> plugin on, and GitHub fetches it every 3 hours.</p>`:'';
 function caRows(){
@@ -927,7 +931,8 @@ const fold=(k,title,body,teaser,shut)=>body?`<details class="fold" data-fold="${
 function planCard(){
  const out=[];
  // best pet chance
- const pn=petNext();if(pn){const c=1-Math.exp(-2/pn.hours);out.push(['Pet hunt',`<b>${esc(pn.name)}</b> is your quickest missing pet: ~${fmt(pn.hours)} h on average, ${(c*100).toFixed(1)}% chance in a 2-hour session.`,'account:nextpet'])}
+ const nw=acc&&clog?nowRows():null,n0=nw?.rows[0];if(n0)out.push(['Do now · '+NOW_T.find(x=>x[0]===nw.T)[1],`<b>${esc(n0.n)}</b>: good for ${n0.why.map(w=>NOW_KINDS.find(k=>k[0]===w.k)[1].toLowerCase()).join(', ').replace(/, ([^,]*)$/,' and $1')}.${nw.rows[1]?` <span class="sub">Then ${nw.rows.slice(1,3).map(r=>esc(r.n)).join(' or ')}. Tap to change time and mood.</span>`:''}`,'account:now']);
+ const pn=n0?null:petNext();if(pn){const c=1-Math.exp(-2/pn.hours);out.push(['Pet hunt',`<b>${esc(pn.name)}</b> is your quickest missing pet: ~${fmt(pn.hours)} h on average, ${(c*100).toFixed(1)}% chance in a 2-hour session.`,'account:nextpet'])}
  // money
  const f=flips(S.flipCash??(+S.cash||0),S.flipMinVol??200,1)[0];
  if(f)out.push(['Flip',`<b>${esc(map[f.id]?.name)}</b>: buy ${fmt(f.q)} at ~${short(f.buy)}, sell at ~${short(f.sell)} for about <b class="up">${short(f.p)}</b>.`,'market:flips']);
@@ -938,6 +943,116 @@ function planCard(){
  else if(al&&al[1]>0)out.push(['Money/hour',`High alch <b>${esc(map[al[0]]?.name)}</b>: ${short(al[1])} each, about <b class="up">${short(al[1]*1200)}/h</b> at ~1,200 casts/hour (buy limit ${fmt(map[al[0]]?.limit)} per 4h).`,'market:alch']);
  return `<div class="card">${out.map(([t,h,go],i)=>`<div data-go="${go}" style="padding:8px 0;${i?'border-top:1px solid var(--line);':''}"><div class="sub">${t}</div><div>${h}</div></div>`).join('')}</div>`;
 }
+/* ---------- What should I do now? (session planner) ---------- */
+// n name · l collection log categories · k Wise Old Man bosses · m monsters in combat tasks · g matching wiki money guides
+// q quests, s skill levels, d diary tier needed to get in · i intensity when no wiki guide gives one (own estimate)
+// t shortest sensible session in hours · f ranking factor (own estimate, e.g. needs a team) · x note
+// p pets when the log category doesn't give them, pi name in the TempleOSRS list · pd diary tier needed for the pet
+const SL='Only while you have a matching Slayer task',WI='In the Wilderness: other players can attack you',DT2='Desert Treasure II - The Fallen Empire';
+const NOW_ACTS=[
+ {n:'Abyssal Sire',s:{Slayer:85},f:.75,x:SL},{n:'Alchemical Hydra',s:{Slayer:95},f:.75,x:SL},{n:'Araxxor',s:{Slayer:92},f:.75,x:SL},{n:'Cerberus',s:{Slayer:91},f:.75,x:SL},
+ {n:'Kraken',s:{Slayer:87,Magic:50},f:.75,x:SL,i:'Low'},{n:'Thermonuclear Smoke Devil',s:{Slayer:93},f:.75,x:SL},{n:'Grotesque Guardians',s:{Slayer:75},f:.75,x:SL},{n:'Shellbane gryphon',s:{Slayer:51},q:['Troubled Tortugans'],f:.75,x:SL},
+ {n:'Amoxliatl',q:['The Heart of Darkness']},{n:'The Hueycoatl',l:['hueycoatl'],k:['the_hueycoatl'],g:/Hueycoatl/,q:['Children of the Sun']},{n:'Moons of Peril',k:['lunar_chests'],g:/Moons of Peril|Blood Moon/,q:['Perilous Moons']},
+ {n:'Barrows',l:['barrows_chests'],k:['barrows_chests'],q:['Priest in Peril']},{n:'Brutus',q:['The Ides of Milk'],i:'Moderate'},{n:'Scurrius'},{n:'Sarachnis'},{n:'Giant Mole'},{n:'King Black Dragon'},{n:'Kalphite Queen'},
+ {n:'Dagannoth Kings',k:['dagannoth_prime','dagannoth_rex','dagannoth_supreme'],m:['Dagannoth Prime','Dagannoth Rex','Dagannoth Supreme']},{n:'Royal Titans',k:['the_royal_titans'],g:/Branda|Eldric/},{n:'Mad Angel',l:['the_mad_angel'],k:['mad_angel'],q:['Fallen From Grace']},{n:'Maggot King',q:['The Blood Moon Rises']},
+ {n:'Vorkath',q:['Dragon Slayer II']},{n:'Zulrah',q:['Regicide']},{n:'Phantom Muspah',q:['Secrets of the North']},{n:'Duke Sucellus',q:[DT2]},{n:'Vardorvis',q:[DT2]},{n:'The Leviathan',m:['Leviathan'],q:[DT2]},{n:'The Whisperer',m:['Whisperer'],q:[DT2]},
+ {n:'Doom of Mokhaiotl',q:['The Final Dawn']},{n:'Yama',q:['A Kingdom Divided']},{n:'Corporeal Beast',f:.8,x:'Usually done in a team'},
+ {n:'General Graardor',s:{Strength:70}},{n:"Kree'arra",k:['kreearra'],s:{Ranged:70}},{n:'Commander Zilyana',s:{Agility:70}},{n:"K'ril Tsutsaroth",s:{Hitpoints:70}},{n:'Nex',q:['The Frozen Door'],s:{Hitpoints:70,Ranged:70,Strength:70,Agility:70},f:.8,x:'Usually done in a team'},
+ {n:'The Nightmare',k:['nightmare','phosanis_nightmare'],m:['The Nightmare',"Phosani's Nightmare"],g:/Nightmare/,q:['Priest in Peril'],f:.8},
+ {n:'Callisto / Artio',l:['callisto_and_artio'],k:['callisto','artio'],m:['Callisto'],g:/Callisto|Artio/,d:['Wilderness','Medium'],f:.7,x:WI},{n:'Venenatis / Spindel',l:['venenatis_and_spindel'],k:['venenatis','spindel'],m:['Venenatis'],g:/Venenatis|Spindel/,d:['Wilderness','Medium'],f:.7,x:WI},{n:"Vet'ion / Calvar'ion",l:['vetion_and_calvarion'],k:['vetion','calvarion'],m:["Vet'ion"],g:/Vet'ion|Calvar'ion/,d:['Wilderness','Medium'],f:.7,x:WI},
+ {n:'Chaos Elemental',f:.7,x:WI},{n:'Chaos Fanatic',p:[],f:.7,x:WI},{n:'Scorpia',f:.7,x:WI},{n:'Crazy Archaeologist',f:.7,x:WI},{n:'Deranged Archaeologist',i:'Moderate'},
+ {n:'Obor',f:.6,x:'Needs a giant key for the loot',i:'Moderate'},{n:'Bryophyta',f:.6,x:'Needs a mossy key',i:'Moderate'},{n:'Skotizo',f:.6,x:'Needs a dark totem for every kill',i:'Moderate'},
+ {n:'Fight Caves',l:['the_fight_caves'],k:['tztok_jad'],m:['TzTok-Jad'],t:1},{n:'The Inferno',k:['tzkal_zuk'],m:['TzKal-Zuk'],t:2,f:.6,x:'You must have given up a Fire cape once to get in'},{n:'Fortis Colosseum',k:['sol_heredit'],q:['Children of the Sun'],t:1},
+ {n:'The Gauntlet',k:['the_gauntlet','the_corrupted_gauntlet'],m:['Crystalline Hunllef','Corrupted Hunllef'],g:/Gauntlet/,q:['Song of the Elves'],pi:'Youngllef (Regular)'},
+ {n:'Chambers of Xeric',k:['chambers_of_xeric','chambers_of_xeric_challenge_mode'],m:['Chambers of Xeric','Chambers of Xeric: Challenge Mode'],t:1},{n:'Theatre of Blood',k:['theatre_of_blood','theatre_of_blood_hard_mode'],m:['Theatre of Blood','Theatre of Blood: Entry Mode'],q:['Priest in Peril'],pi:"Lil' zik (NM)",t:1,f:.8,x:'Usually done in a team'},
+ {n:'Tombs of Amascut',k:['tombs_of_amascut','tombs_of_amascut_expert'],m:['Tombs of Amascut','Tombs of Amascut: Entry Mode','Tombs of Amascut: Expert Mode'],q:['Beneath Cursed Sands'],t:1},{n:'The Fractured Archive',q:['While Guthix Sleeps'],t:1,f:.8,x:'Usually done in a team'},
+ {n:'Zalcano',q:['Song of the Elves'],s:{Mining:70,Smithing:70},i:'Moderate'},{n:'Tempoross',s:{Fishing:35},i:'Moderate'},{n:'Wintertodt',s:{Firemaking:50},i:'Moderate'},
+ {n:'Guardians of the Rift',q:['Temple of the Eye'],s:{Runecraft:27},i:'Moderate'},{n:'Hallowed Sepulchre',q:['Sins of the Father'],s:{Agility:52},i:'High'},{n:'Mastering Mixology',q:['Children of the Sun'],s:{Herblore:60},i:'Moderate'},{n:"Giants' Foundry",q:['Sleeping Giants'],i:'Moderate'},
+ {n:'Mahogany Homes',i:'Moderate'},{n:'Tithe Farm',s:{Farming:34},i:'High'},{n:'Volcanic Mine',s:{Mining:50},i:'Moderate'},{n:'Motherlode Mine',s:{Mining:30},i:'Low'},{n:'Vale Totems',q:['Vale Totems'],s:{Fletching:20},i:'Moderate'},{n:'Barracuda Trials',s:{Sailing:30},i:'High'},
+ {n:'Aerial Fishing',s:{Hunter:35,Fishing:43},i:'High'},{n:'Hunter Guild rumours',l:['hunter_guild'],s:{Hunter:46},i:'Moderate'},{n:'Pest Control',s:{'Combat level':40},i:'Moderate'},{n:'Soul Wars',s:{'Combat level':40},i:'Moderate',x:'Needs enough other players'},{n:'Barbarian Assault',i:'Moderate',f:.8,x:'Needs a team'},
+ {n:'Chompy bird hunting',l:['chompy_bird_hunting'],q:['Big Chompy Bird Hunting'],pd:['Western Provinces','Elite'],i:'Moderate'},{n:'Herbiboar',l:[],p:['Herbi'],q:['Bone Voyage'],s:{Hunter:80,Herblore:31},i:'Moderate'},{n:'Rooftop Agility',p:['Giant squirrel'],i:'Moderate'},
+ {n:'Thieving',l:[],p:['Rocky'],i:'Moderate',g:/^$/},{n:'Woodcutting',l:[],p:['Beaver'],i:'Low',g:/^$/},{n:'Mining',l:[],p:['Rock golem'],i:'Low',g:/^$/},{n:'Fishing',l:[],p:['Heron'],i:'Low',g:/^$/},{n:'Chinchompa hunting',l:[],p:['Baby chinchompa'],i:'High',g:/chinchompa/i}
+];
+const NOW_KINDS=[['gp','Money'],['pet','Pets'],['log','Log'],['ca','Combat tasks'],['dia','Diaries'],['goal','My goals']],NOW_T=[[.5,'30 min'],[1,'1 hour'],[2,'2 hours'],[4,'4 hours']],NOW_I=[['any','Anything'],['low','AFK'],['calm','Relaxed'],['high','Active']];
+const CA_W={Easy:1,Medium:1,Hard:.7,Elite:.35,Master:.1,Grandmaster:0};
+// Missing requirements for an activity: [['Slayer 91 (you have 90)', gap]]. Unknown data never locks anything.
+function nowLocks(a){
+ const out=[],qs=ws?.d?.quests,di=ws?.d?.achievement_diaries;
+ for(const [k,n] of Object.entries(a.s||{})){const h=skillLvl(k);if(h!=null&&h<n)out.push([`${n} ${k} (you have ${h})`,n-h])}
+ for(const q of a.q||[])if(qs&&q in qs&&+qs[q]!==2)out.push([`the quest ${q}`,0]);
+ if(a.d&&di?.[a.d[0]]?.[a.d[1]]&&!di[a.d[0]][a.d[1]].complete)out.push([`the ${a.d[1]} ${a.d[0]} diary`,0]);
+ return out;
+}
+const lvTxt=i=>i==='Low'?'low effort':i==='High'?'high effort':'medium effort';
+function nowRows(){
+ const T=NOW_T.some(x=>x[0]===S.nowT)?S.nowT:1,I=S.nowI||'any',off=new Set(S.nowOff||[]);
+ const okI=i=>I==='any'||(I==='low'?i==='Low':I==='calm'?i!=='High':i==='High');
+ const items=clog?.d?.items&&!Array.isArray(clog.d.items)?clog.d.items:{},pets=petRows(),pById=new Map(pets.map(x=>[x.id,x])),bosses=acc?.latestSnapshot?.data?.bosses||{};
+ const caDone=new Set((ws?.d?.combat_achievements||[]).map(Number)),caKnown=Array.isArray(ws?.d?.combat_achievements),di=ws?.d?.achievement_diaries;
+ const dTodo=di?Object.keys(di).flatMap(r=>diaryTodo(r).map(x=>({...x,r}))).filter(x=>x.lv.k!=='no'):[];
+ const every=mmgRows(true),guides=every.filter(g=>!g.miss.length),inBank=new Set(S.bank.map(b=>b.id)),used=new Set();
+ // Guides name the gear they assume in brackets, e.g. "(Twisted bow)". Prefer gear that is in the bank list.
+ const lacks=g=>{const m=g.n.match(/\(([^)]+)\)$/),id=m&&S.bank.length?idOf(m[1]):null;return!!id&&!inBank.has(+id)};
+ const pick=l=>[...l].sort((a,b)=>lacks(a)-lacks(b)||(lacks(a)?a.p-b.p:b.p-a.p))[0];
+ const out=[],near=[];
+ for(const a of NOW_ACTS){
+  const re=a.g||new RegExp(a.n.replace(/^The /,'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),all=every.filter(g=>re.test(g.n));all.forEach(g=>used.add(g.n));
+  const lock=nowLocks(a);if(lock.length){if(lock.length===1)near.push({n:a.n,need:lock[0][0],gap:lock[0][1]});continue}
+  if((a.t||0)>T)continue;
+  const mine=guides.filter(g=>re.test(g.n)),g=pick(mine.filter(x=>okI(x.i))),i=g?.i||a.i||mine[0]?.i||all[0]?.i||'High';if(!okI(i))continue;
+  const cats=(a.l||[Object.keys(items).find(k=>norm(k).replace(/^the/,'')===norm(a.n).replace(/^the/,''))]).filter(Boolean),slots=new Map(cats.flatMap(c=>Array.isArray(items[c])?items[c]:[]).map(x=>[x.id,x]));
+  const why=[],rex=!!g&&/Rex only/.test(g.n);let kph=null;
+  // pets
+  const mp=(a.p?pets.filter(x=>a.p.some(n=>norm(n)===norm(x.name))):[...slots.values()].map(x=>pById.get(x.id)).filter(Boolean)).map(x=>a.pi?{...x,hours:parseFloat(petInfo?.d?.[a.pi]?.pet_hours)||null,kph:parseFloat(petInfo?.d?.[a.pi]?.kills_per_hour)||null}:x);
+  kph=mp.find(x=>x.kph>=2)?.kph||null;
+  const want=a.pd&&!di?.[a.pd[0]]?.[a.pd[1]]?.complete?[]:mp.filter(x=>!x.has&&(!rex||/rex/i.test(x.name)));
+  if(want.length&&!off.has('pet')){const timed=want.filter(x=>x.hours),c=1-Math.exp(-timed.reduce((q,x)=>q+T/x.hours,0));why.push({k:'pet',v:timed.length?c/(c+.1):.1,h:`${want.map(x=>esc(x.name)).join(', ')}: ${timed.length?`about ${(c*100).toFixed(1)}% chance`:'no average time known'}`})}
+  // collection log
+  const left=[...slots.values()].filter(x=>!((+x.count||0)>0)&&!pById.has(x.id));
+  if(left.length&&!rex&&!off.has('log'))why.push({k:'log',v:.6*left.length/(left.length+4),h:`${fmt(left.length)} of ${fmt([...slots.values()].filter(x=>!pById.has(x.id)).length)} log slots missing`});
+  // combat tasks
+  const mon=(rex?['Dagannoth Rex']:a.m||[a.n]).map(norm),todo=caKnown?(caList||[]).filter(x=>mon.includes(norm(x[3]).replace(/^the(?=hueycoatl)/,''))||mon.includes(norm(x[3]))).filter(x=>!caDone.has(x[0])).sort((x,y)=>CA_TIERS.indexOf(x[2])-CA_TIERS.indexOf(y[2])):[];
+  if(todo.length&&!off.has('ca')){const w=todo.reduce((q,x)=>q+(CA_W[x[2]]||0),0);if(w>0)why.push({k:'ca',v:w/(w+2),h:`${fmt(todo.length)} combat task${todo.length>1?'s':''} left, easiest: <b>${esc(todo[0][1])}</b> (${esc(todo[0][2])})`})}
+  // diaries
+  const dn=(a.m||[a.n]).concat(a.n.split(' / ')).map(x=>x.replace(/^The /,'').toLowerCase()),dt=dTodo.filter(x=>dn.some(n=>String(x.x.t).toLowerCase().includes(n))&&!(a.l&&!a.l.length&&!a.g));
+  if(dt.length&&!off.has('dia'))why.push({k:'dia',v:.7,h:dt.map(x=>`${esc(x.r)} ${esc(x.t)}: ${esc(String(x.x.t).replace(/\.$/,''))}`).join('<br>')});
+  // the player's own kill count goals
+  const ks=(a.k||[Object.keys(bosses).find(k=>norm(k).replace(/^the/,'')===norm(a.n).replace(/^the/,''))]).filter(Boolean),kc=ks.reduce((q,k)=>q+Math.max(0,bosses[k]?.kills||0),0),boss=ks.length>0;
+  if(!off.has('goal'))for(const go of S.accGoals||[])if(go.type==='kc'&&ks.includes(go.metric)){const v=accGoalVal(go)??0;if(v<go.target)why.push({k:'goal',v:1,h:`${esc(cap(go.metric))}: ${fmt(v)} of ${fmt(go.target)} kc`})}
+  out.push({a,n:a.n,i,lacks:!!g&&lacks(g),est:!g&&!mine.length&&!all.length,T,g,kph,kc,boss,why,f:(a.f||1)*(!boss?1:kc?.5+.5*Math.min(1,kc/20):.4)*(g?.missRec.length?.85:1),x:a.x});
+ }
+ // Money guides that don't belong to any activity above
+ guides.filter(g=>!used.has(g.n)&&g.ok&&okI(g.i)&&!lacks(g)).sort((a,b)=>b.p-a.p).slice(0,3).forEach(g=>out.push({n:g.n,i:g.i,T,g,why:[],f:1}));
+ const best=Math.max(1,...out.filter(r=>r.g).map(r=>r.g.p*r.f));
+ for(const r of out)if(r.g&&!off.has('gp'))r.why.unshift({k:'gp',v:Math.min(1,r.g.p/best),h:`about <b class="up">${short(r.g.p*T)}</b> (${short(r.g.p)}/h)`});
+ return{T,rows:out.filter(r=>r.why.length).map(r=>({...r,score:r.why.reduce((q,w)=>q+w.v,0)*r.f})).sort((a,b)=>b.score-a.score),near:near.filter(x=>x.gap<=5).sort((a,b)=>a.gap-b.gap)};
+}
+let nowN=5;
+function nowCard(r,i){
+ const url=r.g?'https://oldschool.runescape.wiki'+r.g.u:'https://oldschool.runescape.wiki/w/Special:Search?go=Go&search='+encodeURIComponent(r.n.split(' / ')[0]),note=[];
+ if(r.boss)note.push(r.kc?`${fmt(r.kc)} kc so far${r.kph?`, up to ${fmt(r.kph*r.T)} more in this session`:''}`:'You have no kills here yet');
+ if(r.boss&&r.kc<10)note.push('Expect less money and slower kills while you learn it');
+ if(r.lacks)note.push("The money assumes gear that isn't in your bank list");
+ if(r.g?.missRec.length)note.push('The wiki recommends '+r.g.missRec.map(([k,l,h])=>`${esc(l)} ${esc(cap(k))} (you have ${esc(h)})`).join(', '));
+ if(r.x)note.push(esc(r.x));
+ return `<div class="card"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><b style="flex:1;font-size:17px">${i+1}. ${esc(r.n)}</b><span class="sub">${lvTxt(r.i)}${r.est?'*':''}</span></div>
+ <table style="margin:4px 0"><tbody>${r.why.map(w=>`<tr><td class="sub" style="width:96px;vertical-align:top">${NOW_KINDS.find(k=>k[0]===w.k)[1]}</td><td style="white-space:normal">${w.h}</td></tr>`).join('')}</tbody></table>
+ ${note.length?`<div class="sub">${note.join(' · ')}</div>`:''}<a class="sub" href="${esc(url)}" target="_blank" rel="noopener">${r.g?'Wiki guide: '+esc(r.g.n):'Open on the OSRS Wiki'}</a></div>`;
+}
+function vNow(){
+ loadWS();loadMmg();
+ if(!acc||!clog)return `<h2>What should I do now?</h2><p class="sub">Load your account under Stats and your collection log under Collection first. The planner needs both.</p>`;
+ const {T,rows,near}=nowRows(),off=new Set(S.nowOff||[]);
+ return `<h2>What should I do now?</h2>
+ <div class="card"><div class="sub">How long will you play?</div><div class="chips">${NOW_T.map(([k,l])=>`<button class="chip ${k===T?'on':''}" data-nowt="${k}">${l}</button>`).join('')}</div>
+ <div class="sub" style="margin-top:6px">What are you in the mood for?</div><div class="chips">${NOW_I.map(([k,l])=>`<button class="chip ${k===(S.nowI||'any')?'on':''}" data-nowi="${k}">${l}</button>`).join('')}</div>
+ <div class="sub" style="margin-top:6px">What counts?</div><div class="chips">${NOW_KINDS.map(([k,l])=>`<button class="chip ${off.has(k)?'':'on'}" data-nowk="${k}">${l}</button>`).join('')}</div></div>
+ ${rows.length?rows.slice(0,nowN).map(nowCard).join(''):`<p class="sub">${ws?.loading||mmg?.loading?'Loading…':'Nothing fits. Pick a longer session, another mood or turn on more under "What counts?".'}</p>`}
+ ${rows.length>nowN?`<button class="btn alt sm" data-nowmore="1" style="width:100%;margin-top:4px">Show more (${fmt(rows.length-nowN)})</button>`:''}
+ ${fold('near','Almost unlocked',near.length?`<div class="card">${near.map(x=>`<div style="padding:4px 0"><b>${esc(x.n)}</b> <span class="sub">needs ${esc(x.need)}</span></div>`).join('')}</div>`:'',near.length?String(near.length):'',1)}
+ <p class="sub">The list puts what moves most of your goals first. It's a guide, not a promise: money is the OSRS Wiki's average per hour including rare drops, pet chances use TempleOSRS's times for efficient players, and the order is the app's own weighting. Bosses you haven't learned yet, Wilderness bosses and team content count a bit less. The app checks levels, quests and diaries, but not your gear. An effort marked * is the app's own estimate.</p>`;
+}
+
 /* ---------- Home ---------- */
 function vHome(){
  const total=bankVal(),h=S.bankHist,prev=h.length>1?h[h.length-2].v:null;
@@ -989,8 +1104,8 @@ async function loadMmg(){
  if(mmg?.loading||(mmg?.t&&Date.now()-mmg.t<36e5))return;const old=mmg;mmg={...(old||{}),loading:1};
  try{const r=await fetch('data/mmg.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status===404?"The wiki guides haven't been fetched yet. Your GitHub repo fetches them every 3 hours.":'HTTP '+r.status);
   mmg={t:Date.now(),d:await r.json()};mmgErr='';try{localStorage.setItem('osrs-mmg',JSON.stringify(mmg))}catch(e){}}
- catch(e){mmg=old?{...old,t:Date.now()}:null;mmgErr=String(e.message||e)}
- if(tab==='watch'||tab==='home')render();
+ catch(e){mmg=old?.d?{...old,loading:0,t:Date.now()}:{d:null,t:Date.now()-354e4};mmgErr=String(e.message||e)}
+ if(tab==='watch'||tab==='home'||(tab==='account'&&subOf('account')==='now'))render();
 }
 function lvlOf(k){if(k==='combat level')return acc?.combatLevel;return acc?.latestSnapshot?.data?.skills?.[k]?.level}
 const MMG_PLAN={any:'Any method',nohigh:'No end-game bossing',easy:'Low or moderate intensity only'};
@@ -1097,7 +1212,7 @@ function render(){
  document.body.classList.toggle('osrs',S.theme!=='dark');
  nav();if(detail){renderDetail();}
  const a=document.activeElement?.id;
- $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,movers:vBankMovers,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,xpgoals:vXpGoals,records:vRecords,ca:vCA,diary:vDiary,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
+ $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,movers:vBankMovers,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,now:vNow,xpgoals:vXpGoals,records:vRecords,ca:vCA,diary:vDiary,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
  bindSearch('ws',id=>{$('#ws').value='';openDetail(id)},(id,f)=>{const l=$('#wList');if(l)l.innerHTML=watchRows();toast(f?map[id].name+' added to favorites':'Removed from favorites')});
  bindSearch('bkS',id=>{$('#bkS').dataset.id=id;$('#bkQ').focus()});
  bindSearch('qtS',id=>{S.qtId=id;render()});
@@ -1229,6 +1344,10 @@ document.addEventListener('click',async e=>{
  if(d('cmp')){const id=+d('cmp');let a=S.cmp?[...S.cmp]:S.watch.map(w=>w.id).slice(0,4);if(a.includes(id))a=a.filter(x=>x!==id);else if(a.length>=6){toast('Compare up to 6 items');return}else a.push(id);S.cmp=a;save();render();return}
  if(d('cmpr')){S.cmpR=d('cmpr');save();render();return}
  if(d('unfav')){toggleFav(d('unfav'));render();return}
+ if(d('nowt')){S.nowT=+d('nowt');nowN=5;save();render();return}
+ if(d('nowi')){S.nowI=d('nowi');nowN=5;save();render();return}
+ if(d('nowk')){const o=new Set(S.nowOff||[]),k=d('nowk');o.has(k)?o.delete(k):o.add(k);S.nowOff=[...o];save();render();return}
+ if(d('nowmore')){nowN+=10;render();return}
  if(d('dif')){S.diF=d('dif');save();render();return}
  if(d('camore')){caN+=40;$('#caList').innerHTML=caListHtml();return}
  if(d('caf')){S.caF=d('caf');caN=40;save();render();return}
@@ -1311,7 +1430,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='frN')
  try{petInfo=JSON.parse(localStorage.getItem('osrs-petinfo'))}catch(e){}
  render();
  // These don't need item prices, so start them first.
- loadClog(true);loadMmg();mergeServer();loadSlots();
+ loadClog(true);loadMmg();loadWS();mergeServer();loadSlots();
  if(S.rsn)loadAcc(acc?.updatedAt&&Date.now()-new Date(acc.updatedAt)>36e5);
  syncPull();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();loadClog(true)}});
