@@ -159,6 +159,7 @@ function clean(o){
  arr('timers',x=>{if(typeof x.name!=='string')return false;x.name=x.name.slice(0,40);x.end=N(x.end);x.mins=N(x.mins);x.id=String(x.id||'').replace(/[^a-z0-9]/gi,'').slice(0,20)||String(x.end);x.ntfy=x.ntfy?1:0});
  arr('xpGoals',x=>{if(!/^[a-z_]+$/.test(x.skill))return false;x.level=N(x.level);x.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''});
  if('ff' in o){const f=o.ff&&typeof o.ff==='object'?o.ff:{};o.ff={cat:typeof f.cat==='string'?f.cat.slice(0,40):'',sort:['p','roi','mg','vol'].includes(f.sort)?f.sort:'p',mem:['mem','f2p'].includes(f.mem)?f.mem:'',maxP:N(f.maxP),minP:N(f.minP),minRoi:N(f.minRoi)}}
+ if('diF' in o&&!['all','can'].includes(o.diF))delete o.diF;
  if('caF' in o&&!['todo','done','all'].includes(o.caF))delete o.caF;
  if('caT' in o&&!['','Easy','Medium','Hard','Elite','Master','Grandmaster'].includes(o.caT))delete o.caT;
  if('mvSort' in o&&!['gain','loss','pcu','pcd','abs'].includes(o.mvSort))delete o.mvSort;
@@ -697,13 +698,24 @@ function catOf(id){
  if(/ (logs|ore|bar|bones|ashes|plank|hide|leather|scales|shards?)$|^logs$|^coal$|^uncut |^raw |^(sapphire|emerald|ruby|diamond|dragonstone|onyx|zenyte)$|^(flax|bow string|soft clay|molten glass|bucket of sand|seaweed|giant seaweed|soda ash)$|essence$|^(feather|bird nest)/.test(n))return'Skilling materials';
  return'Other';
 }
+// Adds drops that WikiSync has but TempleOSRS hasn't synced yet. Only ids TempleOSRS lists are real log slots:
+// WikiSync also returns recolours (e.g. the Volcanic Mine prospector outfit), which would be counted twice.
+function mergeLog(d,w,seen){
+ const nm=x=>String(x||'').replace(/_/g,' ').trim().toLowerCase();
+ if(!d?.items||Array.isArray(d.items)||!Array.isArray(w?.collection_log)||nm(d.player)!==nm(w.username))return d;
+ const ids=new Set(w.collection_log.map(Number)),cats=Object.values(d.items).filter(Array.isArray),has=it=>(+it.count||0)>0,added=new Set();
+ for(const it of cats.flat())if(!has(it)&&ids.has(+it.id)){it.count=1;it.date=+seen?.[it.id]||null;added.add(+it.id)}
+ if(added.size){d.total_collections_finished=new Set(cats.flat().filter(has).map(it=>+it.id)).size;d.total_categories_finished=cats.filter(c=>c.length&&c.every(has)).length}
+ d.fromWs=added.size;return d;
+}
 async function loadClog(quiet){
  clogBusy=!quiet;clogErr='';if(!quiet)render();
  try{const r=await fetch('data/clog.json?'+Date.now(),{cache:'no-store'});
   if(r.status===404)throw Error('No collection log data yet. Your GitHub repo fetches it from TempleOSRS every 3 hours (see "How to sync your log").');
   if(!r.ok)throw Error('HTTP '+r.status);const o=await r.json();
   if(!o.data)throw Error('No data');
-  clog={t:Date.now(),d:o.data};try{localStorage.setItem('osrs-clog',JSON.stringify(clog))}catch(e){}
+  const [w,sn]=await Promise.all(['data/wikisync.json','data/clog-seen.json'].map(u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)));
+  clog={t:Date.now(),d:mergeLog(o.data,w,sn)};try{localStorage.setItem('osrs-clog',JSON.stringify(clog))}catch(e){}
   if(!petInfo){const h=await fetch('data/pet-hours.json?'+Date.now(),{cache:'no-store'});if(h.ok){petInfo={t:Date.now(),d:await h.json()};try{localStorage.setItem('osrs-petinfo',JSON.stringify(petInfo))}catch(e){}}}
  }catch(e){if(!quiet||!clog)clogErr=String(e.message||e)}
  clogBusy=false;render();
@@ -739,7 +751,7 @@ function petRows(){
  return a.map(it=>{const i=info[norm(it.name)]||{},dr=parseFloat(i.drop_rate);return{id:it.id,name:it.name||map[it.id]?.name||String(it.id),has:(+it.count||0)>0,date:it.date,hours:parseFloat(i.pet_hours)||null,kph:parseFloat(i.kills_per_hour)||null,rateTxt:dr>0?'1/'+fmt(dr):null}});
 }
 function petNext(){return petRows().filter(r=>!r.has&&r.hours).sort((a,b)=>a.hours-b.hours)[0]}
-const petBox=()=>`<div class="row"><button class="btn" id="clGo">${clog?'Refresh':'Load'}</button><span class="sub" style="flex:1">${clog?.d?.last_checked?'Synced to TempleOSRS '+new Date(clog.d.last_checked*1e3).toLocaleString([], {dateStyle:'short',timeStyle:'short'}):''}</span></div>
+const petBox=()=>`<div class="row"><button class="btn" id="clGo">${clog?'Refresh':'Load'}</button><span class="sub" style="flex:1">${clog?.d?.fromWs?`<b class="up">+${fmt(clog.d.fromWs)} newer from WikiSync</b> · `:''}${clog?.d?.last_checked?'Synced to TempleOSRS '+new Date(clog.d.last_checked*1e3).toLocaleString([], {dateStyle:'short',timeStyle:'short'}):''}</span></div>
  ${clogBusy?'<p class="sub">Loading…</p>':''}${clogErr?`<p class="sub err">${esc(clogErr)}</p>`:''}`;
 const petHelp=`<p class="sub">Pets come from your collection log on TempleOSRS (see Collection log for how it syncs). Pet times are TempleOSRS averages using the most efficient method.</p>`;
 function vPets(){
@@ -806,10 +818,10 @@ function luckCard(bare){const L=luck();if(!L)return'';const good=L.actual>=L.exp
 
 /* ---------- Combat achievements and diaries (WikiSync) ---------- */
 // data/wikisync.json and data/ca.json are written by GitHub Actions (same origin).
-let ws=null,caList=null,caQ='',caN=40;
+let ws=null,diaries=null,caList=null,caQ='',caN=40;
 async function loadWS(){if(ws?.loading||(ws&&Date.now()-ws.t<6e5))return;ws={...(ws||{}),loading:1};
- try{const [a,b]=await Promise.all(['data/wikisync.json','data/ca.json'].map(u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)));
-  ws={t:Date.now(),d:a&&typeof a==='object'?a:null};caList=Array.isArray(b)?b.filter(x=>Array.isArray(x)&&x.length>=6):null}
+ try{const [a,b,c]=await Promise.all(['data/wikisync.json','data/ca.json','data/diaries.json'].map(u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)));
+  ws={t:Date.now(),d:a&&typeof a==='object'?a:null};diaries=c&&typeof c==='object'?c:null;caList=Array.isArray(b)?b.filter(x=>Array.isArray(x)&&x.length>=6):null}
  catch(e){ws={t:Date.now(),d:null}}if(tab==='account')render()}
 const CA_TIERS=['Easy','Medium','Hard','Elite','Master','Grandmaster'],CA_PTS={Easy:1,Medium:2,Hard:3,Elite:4,Master:5,Grandmaster:6};
 const wsWhen=()=>ws?.d?.timestamp?`<p class="sub">From WikiSync, fetched ${esc(new Date(ws.d.timestamp).toLocaleString([], {dateStyle:'short',timeStyle:'short'}))}. WikiSync only learns about new progress when you play with the RuneLite <b>WikiSync</b> plugin on, and GitHub fetches it every 3 hours.</p>`:'';
@@ -842,6 +854,23 @@ function vCA(){
  <div id="caList">${caListHtml()}</div>`;
 }
 const DIARY_TIERS=['Easy','Medium','Hard','Elite'];
+function skillLvl(k){const a=+ws?.d?.levels?.[k]||0,b=k==='Combat level'?+acc?.combatLevel||0:lvlFor(curXp(k.toLowerCase())??0);const v=Math.max(a,b);return v>1?v:null}
+// 'ok' = every listed level is met, 'no' = a level that is always needed is missing, '?' = depends on "or"/"with ..." options.
+function diaryLevels(x){
+ const low=l=>(l||[]).filter(([k,n])=>!(skillLvl(k)>=n)),s=low(x.s),a=low(x.a);
+ if(!s.length&&!a.length)return{k:(x.s||[]).length+(x.a||[]).length?'ok':'none'};
+ return(x.a||[]).length||s.some(([k])=>skillLvl(k)==null)?{k:'?'}:{k:'no',miss:s};
+}
+// Tasks that aren't done, in tier order. Skips a tier if the wiki and WikiSync disagree about its number of tasks.
+function diaryTodo(r){
+ return DIARY_TIERS.flatMap(t=>{const done=ws?.d?.achievement_diaries?.[r]?.[t]?.tasks,l=diaries?.[r]?.[t];
+  return Array.isArray(done)&&Array.isArray(l)&&l.length===done.length?l.map((x,i)=>({x,t,i,lv:diaryLevels(x)})).filter((_,i)=>done[i]!==true):[]});
+}
+function diaryTask({x,t,lv}){
+ const tag=lv.k==='ok'?'<b class="up">You have the levels</b>':lv.k==='none'?'No skill level needed':lv.k==='?'?'<b>Check the levels below</b>':'<b class="down">Need '+lv.miss.map(([k,n])=>`${esc(n)} ${esc(k)} (you have ${skillLvl(k)})`).join(', ')+'</b>';
+ return `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><b style="flex:1">${esc(x.t)}</b><span class="sub">${esc(t)}</span></div>
+ <div style="font-size:14px;margin:2px 0">${tag}</div><div class="sub">${(x.r||[]).map(esc).join(' · ')}</div>${x.n?`<div class="sub"><i>${esc(x.n)}</i></div>`:''}</div>`;
+}
 function vDiary(){
  loadWS();
  const ad=ws?.d?.achievement_diaries;
@@ -850,12 +879,17 @@ function vDiary(){
  for(const t of DIARY_TIERS){cnt[t]=0;for(const r of regions)if(ad[r]?.[t]?.complete)cnt[t]++}
  const tasks=(r,t)=>{const a=Array.isArray(ad[r]?.[t]?.tasks)?ad[r][t].tasks:[];return[a.filter(x=>x===true).length,a.length]};
  for(const r of regions)for(const t of DIARY_TIERS){const [d,n]=tasks(r,t);all+=d;allN+=n}
+ const todo={};for(const r of regions)todo[r]=diaryTodo(r);
+ const can=x=>x.lv.k==='ok'||x.lv.k==='none',flat=regions.flatMap(r=>todo[r]),f=S.diF==='can'?'can':'all';
  return `<h2>Achievement diaries</h2>
  <div class="grid">${DIARY_TIERS.map(t=>`<div class="stat"><span>${t} done</span><b class="${cnt[t]===regions.length?'up':''}">${cnt[t]} / ${regions.length}</b></div>`).join('')}</div>
  <div class="sub" style="margin:8px 0 4px">All tasks: ${fmt(all)} / ${fmt(allN)}</div><div class="bar"><i style="width:${allN?all/allN*100:0}%"></i></div>
+ ${diaries&&flat.length?`<div class="chips" style="margin-top:10px">${[['all',`All missing (${flat.length})`],['can',`I have the levels (${flat.filter(can).length})`]].map(([k,l])=>`<button class="chip ${f===k?'on':''}" data-dif="${k}">${l}</button>`).join('')}</div>`:''}
+ ${regions.map(r=>{const l=todo[r].filter(x=>f==='all'||can(x)),n=todo[r].filter(can).length;if(f==='can'&&!l.length)return'';
+  return `<div class="card"><b>${esc(r)}</b><div class="grid" style="margin-top:6px;grid-template-columns:repeat(4,minmax(0,1fr))">${DIARY_TIERS.map(t=>{const [d,n]=tasks(r,t),c=ad[r]?.[t]?.complete;return `<div class="stat" style="padding:6px 8px"><span>${t}</span><b class="${c?'up':''}" style="font-size:15px">${c?'✓':`${d}/${n}`}</b></div>`}).join('')}</div>
+  ${l.length?`<details data-fold="dia-${esc(r)}" ${S.fold?.['dia-'+r]===0?'open':''} style="margin-top:8px"><summary style="cursor:pointer;padding:6px 0"><b>${f==='can'?`${l.length} you have the levels for`:`${l.length} missing`}</b>${f==='all'?` <span class="sub">· levels ready for ${n}</span>`:''}</summary>${l.map(diaryTask).join('')}</details>`:''}</div>`}).join('')}
  ${wsWhen()}
- ${regions.map(r=>`<div class="card"><b>${esc(r)}</b><div class="grid" style="margin-top:6px;grid-template-columns:repeat(4,minmax(0,1fr))">${DIARY_TIERS.map(t=>{const [d,n]=tasks(r,t),c=ad[r]?.[t]?.complete;return `<div class="stat" style="padding:6px 8px"><span>${t}</span><b class="${c?'up':''}" style="font-size:15px">${c?'✓':`${d}/${n}`}</b></div>`}).join('')}</div></div>`).join('')}
- <p class="sub">WikiSync gives how many tasks are done in each tier, not their names. Open the OSRS Wiki diary page in-game or on the wiki for the task list.</p>`;
+ <p class="sub">${diaries?'Tasks and requirements come from the OSRS Wiki. "You have the levels" only looks at skill levels without boosts, not quests or items, so read the requirements too.':"The task list from the OSRS Wiki isn't here yet. It's fetched with the other data every 3 hours."}</p>`;
 }
 
 /* ---------- Friends (Wise Old Man) ---------- */
@@ -1195,6 +1229,7 @@ document.addEventListener('click',async e=>{
  if(d('cmp')){const id=+d('cmp');let a=S.cmp?[...S.cmp]:S.watch.map(w=>w.id).slice(0,4);if(a.includes(id))a=a.filter(x=>x!==id);else if(a.length>=6){toast('Compare up to 6 items');return}else a.push(id);S.cmp=a;save();render();return}
  if(d('cmpr')){S.cmpR=d('cmpr');save();render();return}
  if(d('unfav')){toggleFav(d('unfav'));render();return}
+ if(d('dif')){S.diF=d('dif');save();render();return}
  if(d('camore')){caN+=40;$('#caList').innerHTML=caListHtml();return}
  if(d('caf')){S.caF=d('caf');caN=40;save();render();return}
  if(d('cat')!=null){S.caT=d('cat');caN=40;save();render();return}

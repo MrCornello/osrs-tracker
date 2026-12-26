@@ -33,6 +33,10 @@ jobs:
         continue-on-error: true
         run: python3 -I scripts/ca.py data/ca.json
 
+      - name: Fetch achievement diary tasks from the OSRS Wiki
+        continue-on-error: true
+        run: python3 -I scripts/diary.py data/diaries.json
+
       - name: Fetch WikiSync (quests, diaries, combat achievements)
         continue-on-error: true
         run: |
@@ -60,6 +64,10 @@ jobs:
           h = json.load(open('/tmp/hours.json'))
           json.dump(h, open('data/pet-hours.json', 'w'), separators=(',', ':'))
           PY
+
+      - name: Note new WikiSync drops
+        continue-on-error: true
+        run: if [ -f data/clog.json ] && [ -f data/wikisync.json ]; then python3 -I scripts/seen.py data/clog.json data/wikisync.json data/clog-seen.json; fi
 
       - name: Commit if changed
         run: |

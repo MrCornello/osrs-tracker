@@ -22,6 +22,8 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
   - `mmg.json` comes from the OSRS Wiki money making guide, built by `scripts/mmg.py`.
   - `rsn.txt` holds the username the workflow fetches.
   - `wikisync.json` is the player's WikiSync data (quests, diaries, combat achievements) from sync.runescape.wiki. It only changes when the player logs in with the RuneLite WikiSync plugin. Used by Account → Combat tasks and Diaries.
+  - `diaries.json` has every achievement diary task with its requirements, from the OSRS Wiki diary pages (`scripts/diary.py`). Rows are in the same order as WikiSync's true/false lists.
+  - `clog-seen.json` holds the first-seen time of drops WikiSync has but TempleOSRS hasn't (`scripts/seen.py`). `mergeLog()` adds them to the log, but only ids TempleOSRS lists: WikiSync also returns recolours that aren't separate slots.
   - `ca.json` lists every combat achievement as `[id, name, tier, monster, type, task]`, from the OSRS Wiki bucket API (`scripts/ca.py`). WikiSync gives the ids that are done.
   - `slots.json` maps item ids to equipment slots, from the OSRS Wiki bucket API (`scripts/cats.py`). The bank uses it for its sections; other sections are matched by item name in `catOf()`.
 - `scripts/mmg.py`: parses the wiki guide table into `data/mmg.json`.
