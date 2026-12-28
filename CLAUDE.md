@@ -27,6 +27,7 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
   - The session planner (Account → What now?, `nowRows()`) combines these files. `NOW_ACTS` lists its activities with access requirements checked against the OSRS Wiki; effort levels and ranking weights without a wiki guide are our own estimates.
   - `TASKS` maps Slayer tasks to planner activities, from the `cat` field on the wiki's monster pages.
   - `ca.json` lists every combat achievement as `[id, name, tier, monster, type, task]`, from the OSRS Wiki bucket API (`scripts/ca.py`). WikiSync gives the ids that are done.
+  - The next-tier card on Combat tasks (`caNextHtml()`) works out reward tiers from `ca.json`: a tier needs every point up to and including it (OSRS Wiki). `caSuggest()` ranks the remaining tasks; its weights are our own estimates.
   - `slots.json` maps item ids to equipment slots, from the OSRS Wiki bucket API (`scripts/cats.py`). The bank uses it for its sections; other sections are matched by item name in `catOf()`.
 - `scripts/mmg.py`: parses the wiki guide table into `data/mmg.json`.
 - `scripts/server.py`: reads the sync Gist, sends price alerts to ntfy and saves a daily bank value into the Gist file `osrs-tracker-server.json`.
