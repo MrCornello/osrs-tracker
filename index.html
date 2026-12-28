@@ -168,7 +168,7 @@ function clean(o){
  if('diF' in o&&!['all','can'].includes(o.diF))delete o.diF;
  if('caF' in o&&!['todo','done','all'].includes(o.caF))delete o.caF;
  if('caT' in o&&!['','Easy','Medium','Hard','Elite','Master','Grandmaster'].includes(o.caT))delete o.caT;
- if('mvSort' in o&&!['gain','loss','pcu','pcd','abs'].includes(o.mvSort))delete o.mvSort;
+ if('mvSort' in o&&!['qty','gain','loss','pcu','pcd','abs'].includes(o.mvSort))delete o.mvSort;
  if('theme' in o&&!['osrs','dark'].includes(o.theme))delete o.theme;
  // Numbers that go back into input fields
  for(const k of ['cash','flipCash','flipMinVol','minVol','npH','mult','calcTarget','calcXp'])if(k in o&&o[k]!=null)o[k]=N(o[k]);
@@ -518,11 +518,11 @@ function moversBank(){
  ${r.length>up.length+dn.length?`<button class="btn alt sm" data-go="bank:movers" style="margin-top:8px;width:100%">See all ${r.length} items · search &amp; sort</button>`:''}</div>`;
 }
 let mvQ='',mvN=50;
-const MVSORT=[['gain','Biggest gain'],['loss','Biggest loss'],['pcu','% up'],['pcd','% down'],['abs','Biggest change']];
+const MVSORT=[['qty','Most owned'],['gain','Biggest gain'],['loss','Biggest loss'],['pcu','% up'],['pcd','% down'],['abs','Biggest change']];
 function mvRows(){
- const q=mvQ.trim().toLowerCase(),k=S.mvSort||'gain';
+ const q=mvQ.trim().toLowerCase(),k=S.mvSort||'qty';
  const r=bankMoves().filter(x=>!q||(map[x.id]?.name||'').toLowerCase().includes(q));
- const f={gain:(a,b)=>b.d-a.d,loss:(a,b)=>a.d-b.d,pcu:(a,b)=>b.pc-a.pc,pcd:(a,b)=>a.pc-b.pc,abs:(a,b)=>Math.abs(b.d)-Math.abs(a.d)}[k]||((a,b)=>b.d-a.d);
+ const f={qty:(a,b)=>b.qty-a.qty,gain:(a,b)=>b.d-a.d,loss:(a,b)=>a.d-b.d,pcu:(a,b)=>b.pc-a.pc,pcd:(a,b)=>a.pc-b.pc,abs:(a,b)=>Math.abs(b.d)-Math.abs(a.d)}[k]||((a,b)=>b.qty-a.qty);
  return r.sort(f);
 }
 function mvList(){
@@ -537,7 +537,7 @@ function vBankMovers(){
  return `<h2>Last 24h</h2>
  <div class="grid"><div class="stat"><span>Change</span><b class="${cls(tot)}">${tot>0?'+':''}${short(tot)}</b></div><div class="stat"><span>Up / down</span><b><span class="up">${up}</span> / <span class="down">${r.length-up}</span></b></div></div>
  <div class="card"><input id="mvQ" type="search" placeholder="Search your items…" value="${esc(mvQ)}" autocomplete="off">
- <label class="sub" style="display:block;margin-top:8px">Sort by<select id="mvSort">${MVSORT.map(([k,l])=>`<option value="${k}" ${(S.mvSort||'gain')===k?'selected':''}>${l}</option>`).join('')}</select></label></div>
+ <label class="sub" style="display:block;margin-top:8px">Sort by<select id="mvSort">${MVSORT.map(([k,l])=>`<option value="${k}" ${(S.mvSort||'qty')===k?'selected':''}>${l}</option>`).join('')}</select></label></div>
  <p class="sub">Change in value of what you hold, last hour's average price against the one 24 hours ago.</p>
  <div id="mvList">${mvList()}</div>`;
 }
@@ -1452,7 +1452,7 @@ document.addEventListener('change',e=>{
  if(id==='mmR'){S.mmgRec=e.target.checked;save();render()}
  if(id==='mmA'){S.mmgAll=e.target.checked;save();render()}
  if(['fCat','fSort','fMem','fMaxP','fMinP','fRoi'].includes(id)){const f=S.ff=S.ff||{},v=e.target.value;if(id==='fCat')f.cat=v;if(id==='fSort')f.sort=v;if(id==='fMem')f.mem=v;if(id==='fMaxP')f.maxP=num(v)||0;if(id==='fMinP')f.minP=num(v)||0;if(id==='fRoi')f.minRoi=parseFloat(v)||0;fN=50;save();render()}
- if(id==='mvSort'){S.mvSort=MVSORT.some(x=>x[0]===e.target.value)?e.target.value:'gain';mvN=50;save();render()}
+ if(id==='mvSort'){S.mvSort=MVSORT.some(x=>x[0]===e.target.value)?e.target.value:'qty';mvN=50;save();render()}
  if(id==='fCash'){S.flipCash=num(e.target.value)||0;save();render()}
  if(id==='fVol'){S.flipMinVol=+e.target.value||0;save();render()}
  if(id==='qtP'){S.qtP=e.target.value;render()}
