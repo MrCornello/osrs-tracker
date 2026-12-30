@@ -169,6 +169,7 @@ function clean(o){
  if('caF' in o&&!['todo','done','all'].includes(o.caF))delete o.caF;
  if('caT' in o&&!['','Easy','Medium','Hard','Elite','Master','Grandmaster'].includes(o.caT))delete o.caT;
  if('mvSort' in o&&!['qty','cheap','exp','gain','loss','pcu','pcd','abs'].includes(o.mvSort))delete o.mvSort;
+ if('bingo' in o){const b=o.bingo;o.bingo=b&&Array.isArray(b.c)&&b.c.length===24&&b.c.every(c=>c&&typeof c==='object'&&['log','ca','dia','lvl','kc','mus','qst','xp'].includes(c.k)&&typeof c.n==='string')?{t:N(b.t),sw:N(b.sw),won:N(b.won),c:b.c.map(c=>({k:c.k,n:c.n.slice(0,300),a:String(c.a??'').slice(0,100),b:N(c.b),g:N(c.g),d:N(c.d)}))}:null}
  if('calcSort' in o&&!['cost','xp','lv'].includes(o.calcSort))delete o.calcSort;
  if('herbC' in o&&!['Ultracompost','Supercompost','Compost','None'].includes(o.herbC))delete o.herbC;
  if('herbOff' in o)o.herbOff=Array.isArray(o.herbOff)?o.herbOff.filter(x=>typeof x==='string'):[];
@@ -309,7 +310,7 @@ function bindSearch(idp,onPick,star){
 const TABS=[['home','Home'],['bank','Bank'],['watch','Prices'],['account','Account'],['collection','Collection']];
 // Simple line icons (own design) for the bottom bar.
 const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',bank:'<rect x="3" y="7" width="18" height="13" rx="1"/><path d="M3 11h18M10 11v3h4v-3M7 7V5h10v2"/>',watch:'<path d="M3 20h18M5 16l5-6 4 3 6-8"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',collection:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'};
-const SUBS={bank:[['items','Items'],['movers','Last 24h'],['trades','Trades'],['goals','Goals']],watch:[['list','Favorites'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['now','What now?'],['xpgoals','Goals'],['records','Records'],['ca','Combat tasks'],['diary','Diaries'],['quests','Quests & music'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
+const SUBS={bank:[['items','Items'],['movers','Last 24h'],['trades','Trades'],['goals','Goals']],watch:[['list','Favorites'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['now','What now?'],['bingo','Bingo'],['xpgoals','Goals'],['records','Records'],['ca','Combat tasks'],['diary','Diaries'],['quests','Quests & music'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
 // Old links (before the 5-tab layout) still work.
 function route(t,k){if(k==='dry')k='pets';if(t==='market')return k==='calc'?['account','calc']:['watch',k];if(t==='account'&&['clog','pets','nextpet','dry','farming'].includes(k))return['collection',k];return[t,k]}
 const subOf=t=>SUBS[t].some(x=>x[0]===S.sub[t])?S.sub[t]:SUBS[t][0][0];
@@ -714,7 +715,7 @@ function herbView(){
  loadWS();if(!Object.keys(latest).length)return'<p class="sub">Loading prices…</p>';
  const {lv,comp,pt,surv,cp,rows,next}=herbRows(),all=herbPatches(),off=new Set(S.herbOff||[]),top=rows[0];
  return `${top&&pt.length?`<div class="card item" data-open="${top.g}"><img onerror="this.style.visibility='hidden'" src="${icon(top.g)}" alt=""><div><div class="name">${top.p>0?'Plant '+esc(top.n.toLowerCase()):'Nothing makes money right now'}</div><div class="sub">${fmt(top.herbs)} herbs from ${pt.length} patch${pt.length===1?'':'es'} on average</div></div><div class="r"><div class="big ${cls(top.p)}">${short(top.p)}</div><div class="sub">per run</div></div></div>`:'<p class="sub">Turn on at least one patch below.</p>'}
- ${rows.length&&pt.length?`<div class="scroll"><table><thead><tr><th>Herb</th><th class="n">XP</th><th class="n">Per run</th></tr></thead><tbody>${rows.map(x=>`<tr data-open="${x.g}" style="cursor:pointer"><td style="white-space:normal">${esc(x.n)}<div class="sub" style="margin:0">Seed ${short(x.sc)} · herb ${short(x.hp)}${x.own?` · <b>${fmt(x.own)} seed${x.own===1?'':'s'} in bank</b>`:''}</div></td><td class="n">${short(x.xp)}</td><td class="n ${cls(x.p)}"><b>${short(x.p)}</b></td></tr>`).join('')}</tbody></table></div>`:''}
+ ${rows.length&&pt.length?`<table><thead><tr><th>Herb</th><th class="n">XP</th><th class="n">Per run</th></tr></thead><tbody>${rows.map(x=>`<tr data-open="${x.g}" style="cursor:pointer"><td style="white-space:normal">${esc(x.n)}<div class="sub" style="margin:0">Seed ${short(x.sc)} · herb ${short(x.hp)}${x.own?` · <b>${fmt(x.own)} seed${x.own===1?'':'s'} in bank</b>`:''}</div></td><td class="n">${short(x.xp)}</td><td class="n ${cls(x.p)}"><b>${short(x.p)}</b></td></tr>`).join('')}</tbody></table>`:''}
  <div class="card"><div class="sub">Patches you use</div><div class="chips">${all.map(p=>`<button class="chip ${off.has(p.n)?'':'on'}" data-hpatch="${esc(p.n)}">${esc(p.n)}${p.safe?' ♥':''}</button>`).join('')}</div>
  <div class="grid" style="margin-top:8px"><label class="sub">Compost<select id="hbC">${Object.keys(COMPOST).map(k=>`<option ${k===comp?'selected':''}>${k}</option>`).join('')}</select></label></div>
  ${[['hbS',S.herbSec!==0,'I use magic secateurs'],...(lv>=99?[['hbK',S.herbCape,'I wear the Farming cape']]:[])].map(([i,c,l])=>`<label class="sub" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="${i}" ${c?'checked':''} style="width:auto;min-height:0;flex:none"> ${l}</label>`).join('')}</div>
@@ -1228,6 +1229,88 @@ function vNow(){
  <p class="sub">The list puts what moves most of your goals first. It's a guide, not a promise: money is the OSRS Wiki's average per hour including rare drops, pet chances use TempleOSRS's times for efficient players, and the order is the app's own weighting. Bosses you haven't learned yet, Wilderness bosses and team content count a bit less. The app checks levels, quests and diaries, but not your gear. An effort marked * is the app's own estimate.</p>`;
 }
 
+/* ---------- Bingo: a 5x5 card made from what the player is missing ---------- */
+// S.bingo = {t, sw (swaps left), won (lines announced), c: 24 squares {k, n, a, b, g, d}}: k kind, n name, a extra key, b value at the start, g goal, d when it was done.
+// The free middle square isn't saved. Progress comes from WikiSync, Wise Old Man and the collection log, so a square is ticked when they update.
+const BG={log:['Log','New drop'],ca:['Combat','Combat task'],dia:['Diary','Diary task'],lvl:['Level','Level up'],kc:['Kills','Boss kills'],mus:['Music','Music track'],qst:['Quest','Quest'],xp:['XP','Total XP']};
+const BG_LINES=[0,1,2,3,4].flatMap(i=>[[0,1,2,3,4].map(j=>i*5+j),[0,1,2,3,4].map(j=>j*5+i)]).concat([[0,6,12,18,24],[4,8,12,16,20]]);
+const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const bgCount=c=>{const v=clog?.d?.items?.[c];return Array.isArray(v)?v.filter(x=>(+x.count||0)>0).length:null};
+let bgSel=null,bgAsk=0;
+// Everything that could go on a card right now, per kind, in random order.
+function bgPool(){
+ const P={log:[],ca:[],dia:[],lvl:[],kc:[],mus:[],qst:[],xp:[]},snap=acc?.latestSnapshot?.data||{},items=clog?.d?.items||{},petIds=new Set((items.all_pets||[]).map(x=>x.id)),B=snap.bosses||{};
+ for(const a of NOW_ACTS){
+  if(a.x===SL||nowLocks(a).length)continue;
+  const ks=(a.k||[Object.keys(B).find(k=>norm(k).replace(/^the/,'')===norm(a.n).replace(/^the/,''))]).filter(Boolean),kc=ks.reduce((q,k)=>q+Math.max(0,B[k]?.kills||0),0);
+  if(ks.length&&!kc)continue; // only bosses the player has killed before
+  const c=(a.l||[Object.keys(items).find(k=>norm(k).replace(/^the/,'')===norm(a.n).replace(/^the/,''))]).filter(Boolean)[0],v=items[c];
+  if(Array.isArray(v)&&v.some(x=>!((+x.count||0)>0)&&!petIds.has(x.id)))P.log.push({k:'log',n:a.n,a:c,b:bgCount(c),g:bgCount(c)+1});
+  if(ks.length===1&&(a.t||0)<1){const n=kc>=100?25:kc>=20?10:5;P.kc.push({k:'kc',n:a.n,a:ks[0],b:kc,g:kc+n})}
+ }
+ if(caList&&ws?.d)for(const x of caSuggest().rows.slice(0,25))P.ca.push({k:'ca',n:x.name,a:String(x.id),b:0,g:1});
+ for(const R of Object.keys(ws?.d?.achievement_diaries||{}))for(const x of diaryTodo(R))if(x.lv.k==='ok'||x.lv.k==='none')P.dia.push({k:'dia',n:String(x.x.t),a:R+'|'+x.t+'|'+x.i,b:0,g:1});
+ for(const k of skillList()){const q=curXp(k);if(q==null)continue;const l=lvlFor(q);if(l<99)P.lvl.push({k:'lvl',n:cap(k),a:k,b:l,g:l+1,left:XP[l+1]-q})}
+ // The skills closest to a level come first, so the card isn't all slow ones.
+ P.lvl.sort((a,b)=>a.left-b.left);P.lvl=shuf(P.lvl.slice(0,8)).map(({left,...x})=>x);
+ for(const [k,v] of Object.entries(ws?.d?.music_tracks||{}))if(v!==true&&/[a-z]/i.test(k))P.mus.push({k:'mus',n:k,a:k,b:0,g:1});
+ for(const [k,v] of Object.entries(ws?.d?.quests||{}))if(+v!==2&&/[a-z]/i.test(k))P.qst.push({k:'qst',n:k,a:k,b:0,g:1});
+ const ox=snap.skills?.overall?.experience;if(ox>0)for(const n of [25e4,5e5,1e6])P.xp.push({k:'xp',n:short(n)+' XP',a:'',b:ox,g:ox+n});
+ for(const k in P)if(k!=='lvl')P[k]=shuf(P[k]);
+ return P;
+}
+const bgKey=c=>c.k+'|'+c.a+(c.k==='xp'?c.n:'');
+function bgDeal(){
+ const P=bgPool(),want={log:7,ca:5,dia:3,lvl:3,kc:3,mus:1,qst:1,xp:1},out=[];
+ for(const k in want)out.push(...P[k].splice(0,want[k]));
+ while(out.length<24){const k=Object.keys(P).filter(x=>P[x].length).sort((a,b)=>out.filter(c=>c.k===a).length-out.filter(c=>c.k===b).length)[0];if(!k)return null;out.push(P[k].shift())}
+ return shuf(out.slice(0,24));
+}
+// Current value for a square, or null when its data hasn't loaded.
+function bgVal(c){
+ const sn=acc?.latestSnapshot?.data;
+ if(c.k==='log')return bgCount(c.a);
+ if(c.k==='ca')return Array.isArray(ws?.d?.combat_achievements)?+ws.d.combat_achievements.map(Number).includes(+c.a):null;
+ if(c.k==='dia'){const [R,t,i]=c.a.split('|'),l=ws?.d?.achievement_diaries?.[R]?.[t]?.tasks;return Array.isArray(l)?+(l[+i]===true):null}
+ if(c.k==='mus')return ws?.d?.music_tracks?+(ws.d.music_tracks[c.a]===true):null;
+ if(c.k==='qst')return ws?.d?.quests?+(+ws.d.quests[c.a]===2):null;
+ if(c.k==='lvl'){const q=curXp(c.a);return q==null?null:lvlFor(q)}
+ if(c.k==='kc'){const a=NOW_ACTS.find(x=>x.n===c.n),q=sn?.bosses?.[c.a]?.kills;return a&&q!=null?Math.max(0,q):null}
+ return sn?.skills?.overall?.experience??null;
+}
+const bgAll=()=>{const c=S.bingo.c;return[...c.slice(0,12),{free:1,d:1},...c.slice(12)]};
+const bgLines=l=>BG_LINES.filter(x=>x.every(i=>l[i].d));
+// Ticks squares that are done. A ticked square stays ticked.
+function bgCheck(){
+ if(!S.bingo)return;let n=0;
+ for(const c of S.bingo.c)if(!c.d){const v=bgVal(c);if(v!=null&&v>=c.g){c.d=Date.now();n++}}
+ if(!n)return;
+ const w=bgLines(bgAll()).length,full=S.bingo.c.every(c=>c.d);
+ toast(full?'🎉 Full card! Every square is done':w>(S.bingo.won||0)?`🎉 BINGO! ${w} line${w===1?'':'s'}`:`Bingo: ${n} new square${n===1?'':'s'} done`);
+ S.bingo.won=w;save();
+}
+const bgText=c=>({log:`Get a new collection log item from ${c.n}`,ca:`Finish the combat task "${c.n}"`,dia:c.n,lvl:`Reach level ${c.g} ${c.n}`,kc:`Get ${fmt(c.g-c.b)} kills at ${c.n}`,mus:`Unlock the music track "${c.n}"`,qst:`Finish ${c.n}`,xp:`Gain ${c.n} in any skills`})[c.k];
+const bgShort=c=>({lvl:`${c.n} ${c.g}`,kc:`${fmt(c.g-c.b)}× ${c.n}`})[c.k]||c.n;
+function bgInfo(i){
+ const c=bgAll()[i];if(!c||c.free)return'<p class="sub">Tap a square to see what to do.</p>';
+ const v=bgVal(c),of=c.g-c.b,dn=v==null?0:Math.max(0,Math.min(of,v-c.b)),t=c.k==='ca'?(caList||[]).find(x=>x[0]===+c.a):null,wiki=c.k==='lvl'?c.n:c.k==='xp'?'':c.k==='dia'?c.a.split('|')[0]+' Diary':c.n;
+ return `<div class="card"><div class="sub">${BG[c.k][1]}${c.k==='dia'?' · '+esc(c.a.split('|').slice(0,2).join(', ')):t?' · '+esc(t[2]):''}</div><b>${esc(bgText(c))}</b>${t?`<div class="sub">${esc(t[5])}</div>`:''}
+ ${c.d?`<div class="up"><b>✓ Done</b> ${new Date(c.d).toLocaleDateString()}</div>`:of>1?`<div class="bar" style="margin-top:6px"><i style="width:${dn/of*100}%"></i></div><div class="sub">${short(dn)} / ${short(of)}</div>`:''}
+ <div class="row" style="margin-top:8px">${wiki?`<a class="btn alt sm" style="text-decoration:none" href="https://oldschool.runescape.wiki/w/Special:Search?go=Go&search=${encodeURIComponent(wiki)}" target="_blank" rel="noopener">OSRS Wiki</a>`:''}${!c.d&&S.bingo.sw>0?`<button class="btn alt sm" data-bgswap="${i}">Swap this square (${S.bingo.sw} left)</button>`:''}</div></div>`;
+}
+function vBingo(){
+ loadWS();const ready=acc?.latestSnapshot&&clog?.d?.items&&ws?.d&&caList;
+ if(!S.bingo)return `<h2>Your bingo card</h2><p class="sub">25 squares made from things you're missing: drops, combat tasks, diaries, levels, quests and music. They tick themselves off as you play. Get five in a row for a bingo.</p>
+ ${ready?'<button class="btn" data-bgnew="1" style="width:100%">Deal my card</button>':`<p class="sub">${ws?.loading||accBusy||clogBusy||!ws?'Loading your data…':'The card needs your account (Account → Stats), your collection log and WikiSync data first.'}</p>`}`;
+ const l=bgAll(),lines=bgLines(l),win=new Set(lines.flat()),n=S.bingo.c.filter(c=>c.d).length;
+ return `<h2>Your bingo card</h2>
+ <div class="grid"><div class="stat"><span>Squares</span><b class="gold">${n} / 24</b></div><div class="stat"><span>Bingos</span><b class="${lines.length?'up':''}">${lines.length} / 12</b></div></div>
+ <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:10px">${l.map((c,i)=>`<button data-bg="${i}" aria-label="${c.free?'Free square':esc(bgText(c))+(c.d?', done':'')}" style="aspect-ratio:1/1.15;min-width:0;padding:3px;border-radius:4px;overflow:hidden;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;border:2px solid ${i===bgSel?'#ffcf3f':win.has(i)?'#ffb21f':'#6b5a43'};background:${c.d?'#0d6b20':'#c8b58e'};color:${c.d?'#fff':'#2b1d0e'}"><span style="font-size:10px;opacity:.8">${c.free?'':c.d?'✓':BG[c.k][0]}</span><span style="font-size:11px;line-height:1.15;font-weight:700;overflow:hidden;overflow-wrap:break-word;max-width:100%;-webkit-hyphens:auto;hyphens:auto;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical">${c.free?'FREE':esc(bgShort(c))}</span></button>`).join('')}</div>
+ <div style="margin-top:10px">${bgInfo(bgSel)}</div>
+ <p class="sub">Dealt ${new Date(S.bingo.t).toLocaleDateString()}. Squares tick when your data updates: kills and levels from Wise Old Man, the rest from WikiSync within about 3 to 8 hours after you play.</p>
+ <button class="btn alt sm" data-bgnew="1" style="width:100%">${bgAsk?'Tap again to throw this card away':'Deal a new card'}</button>`;
+}
+
 /* ---------- Home ---------- */
 function vHome(){
  const total=bankVal(),h=S.bankHist,prev=h.length>1?h[h.length-2].v:null;
@@ -1246,6 +1329,7 @@ function vHome(){
  ${fired.length?`<h2>Triggered alerts</h2>${fired.map(a=>itemRow(a.id,[`<b>${fmt(latest[a.id]?.[a.dir==='above'?'high':'low'])}</b>`,`${a.dir} ${fmt(a.price)}`])).join('')}`:''}
  ${fold('timers','Farming',timersCard(),(()=>{const r=(S.timers||[]).filter(x=>x.end<=Date.now()).length;return r?r+' ready':''})())}
  ${fold('plan',"Today's plan",planCard())}
+ ${S.bingo?`<div class="card" data-go="account:bingo"><div class="row"><b style="flex:1">Bingo card</b><span class="sub">${S.bingo.c.filter(c=>c.d).length} / 24 squares · ${bgLines(bgAll()).length} bingo${bgLines(bgAll()).length===1?'':'s'}</span></div></div>`:''}
  ${fold('bank24','Bank last 24h',mv)}
  ${fold('flips','Top flips for your cash',fl.length?fl.map(f=>itemRow(f.id,[`<div class="big up">${short(f.p)}</div>`,`${fmt(f.q)}× · buy ~${short(f.buy)} → ~${short(f.sell)}`])).join('')+(flAllRows.length>10?`<button class="btn alt sm" data-go="watch:flips" style="width:100%;margin-top:4px">See all ${fmt(flAllRows.length)} flips · search &amp; filter</button>`:''):'<p class="sub">Add coins in Bank to see flips you can afford.</p>',fl[0]?'best '+short(fl[0].p):'')}
  ${fold('luck','Pet luck',luckCard(true),L?`luckier than ${Math.round(L.pctl)}%`:'')}
@@ -1384,10 +1468,11 @@ function vMore(){
  <h2>About</h2><p class="sub">Prices from the OSRS Wiki real-time prices API (prices.runescape.wiki). "Buy" is the instant-buy (high) price and "Sell" is the instant-sell (low) price. GE tax is 2%, up to 5M per item. Items under 50 gp, Old school bonds and a short list of other items are exempt.</p>`;
 }
 function render(){
+ bgCheck();
  document.body.classList.toggle('osrs',S.theme!=='dark');
  nav();if(detail){renderDetail();}
  const a=document.activeElement?.id;
- $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,movers:vBankMovers,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,now:vNow,xpgoals:vXpGoals,records:vRecords,ca:vCA,diary:vDiary,quests:vQuests,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
+ $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,movers:vBankMovers,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,now:vNow,bingo:vBingo,xpgoals:vXpGoals,records:vRecords,ca:vCA,diary:vDiary,quests:vQuests,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
  bindSearch('ws',id=>{$('#ws').value='';openDetail(id)},(id,f)=>{const l=$('#wList');if(l)l.innerHTML=watchRows();toast(f?map[id].name+' added to favorites':'Removed from favorites')});
  bindSearch('bkS',id=>{$('#bkS').dataset.id=id;$('#bkQ').focus()});
  bindSearch('qtS',id=>{S.qtId=id;render()});
@@ -1532,6 +1617,11 @@ document.addEventListener('click',async e=>{
  if(d('cat')!=null){S.caT=d('cat');caN=40;save();render();return}
  if(d('fmore')){fN+=50;$('#fList').innerHTML=flipList();return}
  if(id==='fClear'){S.ff={};fQ='';fN=50;save();render();return}
+ if(d('bg')){bgSel=+d('bg');bgAsk=0;render();return}
+ if(d('bgswap')){const i=+d('bgswap'),j=i>12?i-1:i,B=S.bingo,old=B.c[j],have=new Set(B.c.map(bgKey)),P=bgPool(),ks=shuf(Object.keys(P).filter(k=>P[k].some(c=>!have.has(bgKey(c)))));
+  const k=ks.includes(old.k)&&Math.random()<.5?old.k:ks[0];if(!k){toast('Nothing left to swap in');return}
+  B.c[j]=P[k].find(c=>!have.has(bgKey(c)));B.sw--;save();render();return}
+ if(d('bgnew')){if(S.bingo&&!bgAsk){bgAsk=1;render();return}const c=bgDeal();if(!c){toast('Not enough data for a card yet');return}S.bingo={t:Date.now(),sw:3,won:0,c};bgSel=null;bgAsk=0;save();render();return}
  if(d('mthmore')){mthN+=30;$('#mthList').innerHTML=mthList();return}
  if(d('hpatch')){const n=d('hpatch'),o=S.herbOff||[];S.herbOff=o.includes(n)?o.filter(x=>x!==n):[...o,n];save();render();return}
  if(d('mvmore')){mvN+=50;$('#mvList').innerHTML=mvList();return}
