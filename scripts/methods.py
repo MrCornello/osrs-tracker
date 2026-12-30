@@ -1,5 +1,7 @@
-# Builds data/methods.json for the skill calculator, from the OSRS Wiki bucket API ("recipe" bucket).
+# Builds data/methods.json and data/combine.json. The first is for the skill calculator, from the OSRS Wiki bucket API ("recipe" bucket).
 # {skill: [[name, level, xp, [[item, qty]], [[item, qty]]]]}: items used, then items made. Lists only hold tradeable items and coins.
+# combine.json is for Bank -> Hidden money: [[name, [[skill, level]], [[item, qty]], [[item, qty]], how]], every tradeable item you can
+# make from other tradeable items, plus the Grand Exchange item sets both ways (how = "set" or "unset").
 import json, re, sys, time, urllib.parse, urllib.request
 UA = {'User-Agent': 'osrs-tracker (GitHub Actions)'}
 WIKI = 'https://oldschool.runescape.wiki/api.php?'
@@ -24,7 +26,23 @@ def num(v):
     except ValueError: return None
     return None if n != n or n <= 0 else int(n) if n == int(n) else n
 
-def main(path):
+def item_sets(trade):
+    # Rows of the "Item set" page: the set in {{plinkt|...}}, then a sum of {{GEP|...}} with its parts.
+    q = urllib.parse.urlencode({'action': 'parse', 'page': 'Item set', 'prop': 'wikitext', 'format': 'json', 'formatversion': 2, 'redirects': 1})
+    text, out = get('https://oldschool.runescape.wiki/api.php?' + q)['parse']['wikitext'], []
+    for row in re.split(r'\n\|-', text):
+        name, parts = re.search(r'\{\{plinkt\|([^}|]+)', row), re.search(r'vardefineecho:pieces\|(.*)', row)
+        if not name or not parts: continue
+        name, found = trade.get(name[1].strip().lower()), re.findall(r'\{\{GEP\|([^}|]+)(?:\|(\d+))?', parts[1])
+        # Skip rows with anything but a plain sum, so a layout change can't give wrong parts.
+        rest = re.sub(r'\{\{GEP\|[^}]*\}\}|\{\{Coins\||#expr:|[{}+()|\s]', '', parts[1])
+        items = [[trade.get(n.strip().lower()), int(c or 1)] for n, c in found]
+        if not name or len(items) < 2 or rest or not all(n for n, _ in items): continue
+        if any(o[0] == name for o in out): continue  # some sets are listed twice
+        out += [[name, [], items, [[name, 1]], 'set'], [name, [], [[name, 1]], items, 'unset']]
+    return out
+
+def main(path, combine):
     trade = {m['name'].lower(): m['name'] for m in get('https://prices.runescape.wiki/api/v2/osrs/mapping')}
     rows, off = [], 0
     while True:
@@ -34,7 +52,7 @@ def main(path):
         rows += d['bucket']; off += len(d['bucket'])
         if len(d['bucket']) < 5000: break
         time.sleep(1)
-    out, seen = {}, {}
+    out, seen, comb = {}, {}, {}
     for r in rows:
         try: p = json.loads(r.get('production_json') or '')
         except ValueError: continue
@@ -51,6 +69,10 @@ def main(path):
         sub = re.sub(r'<[^>]*>|[\[\]]', '', str(o.get('subtxt') or '')).split('|')[-1].strip()
         qty = num(o.get('quantity'))
         if made and not qty: continue
+        sk = [[str(s.get('name')).capitalize(), num(s.get('level'))] for s in p.get('skills') or []]
+        if not plain and made and ins and all(l for _, l in sk) and not any(n == made for n, _ in ins):
+            how = re.sub(r'<[^>]*>|[\[\]{}]', '', str(p.get('facilities') or '')).strip()
+            comb.setdefault(json.dumps([ins, made, qty]), [name, [[a, int(b)] for a, b in sk], ins, [[made, qty]], ' · '.join(dict.fromkeys(x for x in (how, sub) if x))])
         for s in p.get('skills') or []:
             sk, xp, lv = str(s.get('name')).capitalize(), num(s.get('experience')), num(s.get('level'))
             if not xp or not lv: continue  # no level given: don't guess
@@ -74,7 +96,11 @@ def main(path):
     n = sum(map(len, res.values()))
     if n < 1000 or len(res) < 12: raise SystemExit(f'Only {n} methods - not saving')
     json.dump(res, open(path, 'w'), separators=(',', ':'), ensure_ascii=False)
+    sets = item_sets(trade)
+    if len(comb) < 1000 or len(sets) < 100: raise SystemExit(f'Only {len(comb)} recipes and {len(sets)} set rows - not saving')
+    json.dump(sorted(comb.values(), key=lambda a: (a[0], a[4])) + sets, open(combine, 'w'), separators=(',', ':'), ensure_ascii=False)
+    print(len(comb), 'recipes,', len(sets), 'set rows')
     print(n, {k: len(v) for k, v in res.items()})
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2])

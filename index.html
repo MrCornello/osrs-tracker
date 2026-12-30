@@ -309,7 +309,7 @@ function bindSearch(idp,onPick,star){
 const TABS=[['home','Home'],['bank','Bank'],['watch','Prices'],['account','Account'],['collection','Collection']];
 // Simple line icons (own design) for the bottom bar.
 const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',bank:'<rect x="3" y="7" width="18" height="13" rx="1"/><path d="M3 11h18M10 11v3h4v-3M7 7V5h10v2"/>',watch:'<path d="M3 20h18M5 16l5-6 4 3 6-8"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',collection:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'};
-const SUBS={bank:[['items','Items'],['movers','Last 24h'],['trades','Trades'],['goals','Goals']],watch:[['list','Favorites'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['now','What now?'],['xpgoals','Goals'],['records','Records'],['ca','Combat tasks'],['diary','Diaries'],['quests','Quests & music'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
+const SUBS={bank:[['items','Items'],['movers','Last 24h'],['trades','Trades'],['hidden','Hidden money'],['goals','Goals']],watch:[['list','Favorites'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['now','What now?'],['xpgoals','Goals'],['records','Records'],['ca','Combat tasks'],['diary','Diaries'],['quests','Quests & music'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
 // Old links (before the 5-tab layout) still work.
 function route(t,k){if(k==='dry')k='pets';if(t==='market')return k==='calc'?['account','calc']:['watch',k];if(t==='account'&&['clog','pets','nextpet','dry','farming'].includes(k))return['collection',k];return[t,k]}
 const subOf=t=>SUBS[t].some(x=>x[0]===S.sub[t])?S.sub[t]:SUBS[t][0][0];
@@ -543,6 +543,64 @@ function vBankMovers(){
  <label class="sub" style="display:block;margin-top:8px">Sort by<select id="mvSort">${MVSORT.map(([k,l])=>`<option value="${k}" ${(S.mvSort||'qty')===k?'selected':''}>${l}</option>`).join('')}</select></label></div>
  <p class="sub">Change in value of what you hold, last hour's average price against the one 24 hours ago.</p>
  <div id="mvList">${mvList()}</div>`;
+}
+/* ---------- Hidden money: bank items that are worth more after a swap, a decant or some crafting ---------- */
+// data/combine.json (scripts/methods.py): [[name, [[skill, level]], used, made, how]]. how is "set"/"unset" for Grand Exchange item sets.
+let combine=null;
+async function loadCombine(){if(combine?.loading||(combine&&Date.now()-combine.t<36e5))return;combine={...(combine||{}),loading:1};
+ try{const r=await fetch('data/combine.json',{cache:'no-store'}),d=r.ok?await r.json():null;combine={t:Date.now(),d:Array.isArray(d)?d:combine.d}}catch(e){combine={t:Date.now(),d:combine.d}}
+ if(tab==='bank'&&subOf('bank')==='hidden')render()}
+// Bob Barter at the Grand Exchange changes doses for free, plus 5 gp for every missing vial.
+function decantRows(ids){
+ const out=[];for(const id of ids){const m=(map[id]?.name||'').match(/^(.+?)( ?)\(([1-4])\)$/);if(!m||catOf(id)!=='Potions'||/ oil|dressing|guthix rest|serum 207|compost| mix$/i.test(m[1]))continue;
+  const i=+m[3];for(const k of [1,2,3,4]){const n=`${m[1]}${m[2]}(${k})`;if(k===i||!idOf(n))continue;const g=(k%2===0&&i%2===0)?2:1,u=k/g,o=i/g;out.push([n,[],[[map[id].name,u],...(o>u?[['Coins',5*(o-u)]]:[])],[[n,o]],'decant'])}}
+ return out;
+}
+function hiddenRows(){
+ const keep=new Set(S.keep||[]),stock=new Map(S.bank.filter(b=>b.qty>0&&!keep.has(b.id)).map(b=>[b.id,Math.floor(b.qty)])),now=Date.now()/1e3;
+ // Careful prices: the worse of the latest trade and the last hour's average.
+ const sell=(id,hi)=>{const a=latest[id]?.low,b=h1[id]?.avgLowPrice,p=a&&b?(hi?Math.max(a,b):Math.min(a,b)):a||b;return p?p-tax(p,id):0};
+ const buy=id=>Math.max(latest[id]?.high||0,h1[id]?.avgHighPrice||0);
+ const trades=id=>vol(id)>=((latest[id]?.low||0)>1e6?1:10)&&now-Math.max(latest[id]?.lowTime||0,latest[id]?.highTime||0)<864e2;
+ let locked=0;const rows=[];
+ for(const [n,sk,u,o,how] of decantRows(stock.keys()).concat(combine?.d||[])){
+  if(/Diary/.test(how)&&!/No Diary/.test(how))continue;
+  const U=u.map(([x,q])=>({n:x,id:x==='Coins'?0:idOf(x),q})),O=o.map(([x,q])=>({n:x,id:idOf(x),q}));
+  if(U.some(x=>x.id==null)||O.some(x=>!x.id||!trades(x.id))||!U.some(x=>stock.get(x.id)>=x.q))continue;
+  rows.push({n,U,O,how,sk,lock:sk.some(([k,l])=>{const h=skillLvl(k);return h!=null&&h<l}),out:O.reduce((a,x)=>a+sell(x.id)*x.q,0),cap:Math.min(...O.map(x=>Math.floor(vol(x.id)*24/x.q)))});
+ }
+ // Best number of times to do one row with what's left in the bank. At least half of the value must be things you own.
+ const best=r=>{let b=null;for(const y of new Set(r.U.filter(x=>x.id).map(x=>Math.min(r.cap,Math.floor((stock.get(x.id)||0)/x.q))))){
+   if(!(y>0))continue;let own=0,extra=0,bad=0;const need=[],use=[];
+   for(const x of r.U){const t=x.q*y;if(!x.id){extra+=t;continue}const h=Math.min(t,stock.get(x.id)||0);if(h){own+=h*sell(x.id,1);use.push({...x,t:h})}if(t>h){const p=buy(x.id);if(!p){bad=1;break}extra+=(t-h)*p;need.push({...x,t:t-h})}}
+   if(bad||own<extra)continue;const p=r.out*y-own-extra;if(!b||p>b.p)b={r,y,p,own,extra,use,need}}
+  return b&&b.p>=5000&&(b.p/b.y>=50||r0(r.how))?b:null};
+ const r0=h=>h==='set'||h==='unset'||h==='decant';
+ const open=rows.filter(r=>!r.lock);locked=rows.filter(r=>r.lock&&best(r)).length;
+ const out=[];let c=open.map(best).filter(Boolean).sort((a,b)=>b.p-a.p);
+ // Take the best one, remove what it uses from the bank, and look again, so nothing is counted twice.
+ while(c.length&&out.length<40){const t=c.shift();out.push(t);const hit=new Set(t.use.map(x=>x.id));for(const x of t.use)stock.set(x.id,stock.get(x.id)-x.t);
+  c=c.map(x=>x.r.U.some(y=>hit.has(y.id))?best(x.r):x).filter(Boolean).sort((a,b)=>b.p-a.p)}
+ return{rows:out,locked,total:out.reduce((a,x)=>a+x.p,0)};
+}
+function vHidden(){
+ loadCombine();loadWS();loadSlots();
+ const head='<h2>Hidden money in your bank</h2><p class="sub">Things you own that sell for more after a swap or a bit of work.</p>';
+ if(!S.bank.length)return head+'<p class="sub">Add your items under Bank → Items first.</p>';
+ if(!Object.keys(h1).length||!combine?.d)return head+`<p class="sub">${combine&&!combine.loading&&!combine.d?"The recipe list isn't here yet. It's fetched with the other data every 3 hours.":'Loading…'}</p>`;
+ const {rows,locked,total}=hiddenRows(),kept=S.bank.filter(b=>(S.keep||[]).includes(b.id)&&map[b.id]),li=l=>l.map(x=>`${x.t>1?fmt(x.t)+'× ':''}${esc(x.n)}`).join(', ');
+ const card=x=>{const h=x.r.how,m=x.r.O[0],q=m.q*x.y,easy={set:'Swap at a Grand Exchange clerk (right-click, Sets)',unset:'Swap at a Grand Exchange clerk (right-click, Sets)',decant:'Free at Bob Barter by the Grand Exchange'}[h];
+  const title=h==='unset'?`Split ${x.y>1?fmt(x.y)+'× ':''}${esc(x.r.n)}`:h==='set'?`Combine into ${x.y>1?fmt(x.y)+'× ':''}${esc(x.r.n)}`:h==='decant'?`Change to ${fmt(q)}× ${esc(x.r.n)}`:`Make ${fmt(q)}× ${esc(x.r.n)}`;
+  const big=[...x.use].sort((a,b)=>b.t*(latest[b.id]?.low||0)-a.t*(latest[a.id]?.low||0))[0];
+  return `<div class="card"><div class="item" data-open="${m.id}"><img onerror="this.style.visibility='hidden'" src="${icon(m.id)}" alt="" loading="lazy"><div><div class="name" style="white-space:normal">${title}</div></div><div class="r"><div class="big up">+${short(x.p)}</div></div></div>
+  <div class="sub" style="margin-top:6px"><b>Use:</b> ${li(x.use)}${x.need.length?`<br><b>Buy:</b> ${li(x.need)}`:''}${x.extra?`<br><b>Costs:</b> ${short(x.extra)}`:''}${h==='unset'?`<br><b>Sell:</b> ${esc(x.r.O.map(y=>y.n).join(', '))}`:''}<br>${easy||[x.r.sk.map(([k,l])=>`${l} ${esc(k)}`).join(', '),esc(h)].filter(Boolean).join(' · ')||'Made by hand'}</div>
+  <div class="row" style="margin-top:6px"><span class="sub" style="flex:1;margin:0">${short(x.own)} now, ${short(x.r.out*x.y)} after</span><button class="btn alt sm" data-keep="${big.id}" aria-label="Keep ${esc(big.n)}">Keep</button></div></div>`};
+ const isEasy=x=>['set','unset','decant'].includes(x.r.how),a=rows.filter(isEasy),b=rows.filter(x=>!isEasy(x));
+ return `${head}<div class="grid"><div class="stat"><span>Extra money</span><b class="${total?'up':''}">${total?'+':''}${short(total)}</b></div><div class="stat"><span>Ideas</span><b>${fmt(rows.length)}</b></div></div>
+ ${rows.length?'':'<p class="sub">Nothing right now. Prices move all the time, so look again later.</p>'}
+ ${a.length?`<h2>Quick swaps</h2>${a.map(card).join('')}`:''}${b.length?`<h2>Needs some work</h2>${b.map(card).join('')}`:''}
+ ${kept.length?`<div class="sub" style="margin-top:8px">Keeping (tap to use again):</div><div class="chips">${kept.map(k=>`<button class="chip" data-keep="${k.id}">${esc(map[k.id].name)} ×</button>`).join('')}</div>`:''}
+ <p class="sub">The extra money is what you'd get after tax, compared with selling your items as they are. Prices are instant-sell, and you never sell more than a normal day's trade. ${locked?`${fmt(locked)} more need higher levels. `:''}The app doesn't check quests, tools, small fees, burnt food or how long it takes. Sell one first to check the price. Tap Keep on things you want to hold on to. Recipes come from the OSRS Wiki.</p>`;
 }
 // Item goals with live:1 follow the item's current buy price.
 const goalTarget=g=>g.live&&latest[g.id]?.high||g.target;
@@ -1387,7 +1445,7 @@ function render(){
  document.body.classList.toggle('osrs',S.theme!=='dark');
  nav();if(detail){renderDetail();}
  const a=document.activeElement?.id;
- $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,movers:vBankMovers,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,now:vNow,xpgoals:vXpGoals,records:vRecords,ca:vCA,diary:vDiary,quests:vQuests,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
+ $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,movers:vBankMovers,trades:vPort,hidden:vHidden,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,now:vNow,xpgoals:vXpGoals,records:vRecords,ca:vCA,diary:vDiary,quests:vQuests,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
  bindSearch('ws',id=>{$('#ws').value='';openDetail(id)},(id,f)=>{const l=$('#wList');if(l)l.innerHTML=watchRows();toast(f?map[id].name+' added to favorites':'Removed from favorites')});
  bindSearch('bkS',id=>{$('#bkS').dataset.id=id;$('#bkQ').focus()});
  bindSearch('qtS',id=>{S.qtId=id;render()});

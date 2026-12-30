@@ -39,7 +39,7 @@ jobs:
 
       - name: Fetch training methods from the OSRS Wiki
         continue-on-error: true
-        run: python3 -I scripts/methods.py data/methods.json
+        run: python3 -I scripts/methods.py data/methods.json data/combine.json
 
       - name: Fetch WikiSync (quests, diaries, combat achievements)
         continue-on-error: true
