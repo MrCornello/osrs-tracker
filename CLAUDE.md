@@ -31,7 +31,7 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
   - `slots.json` maps item ids to equipment slots, from the OSRS Wiki bucket API (`scripts/cats.py`). The bank uses it for its sections; other sections are matched by item name in `catOf()`.
   - `methods.json` maps skills to training methods `[name, level, xp, items used, items made]`, from the wiki's recipe bucket (`scripts/methods.py`). Used by the skill calculator; `ACTS` is only a fallback. Bones are listed at burying XP: the calculator's multiplier covers altars.
 - Collection → Farming → Best herb (`herbRows()`) follows the wiki's Module:Herb Farming calculator. Patches come from WikiSync quests and diaries; growth data is in `HERB_T`.
-- Account → Bingo (`S.bingo`, `bgPool()`): a 5×5 card dealt from missing log items, combat tasks, diaries, levels, quests and music. `bgCheck()` runs in `render()` and ticks squares; ticked squares stay ticked. `clean()` runs while the script is still loading, so it must not use constants defined further down.
+- `clean()` runs while the script is still loading, so it must not use constants defined further down.
 - `scripts/mmg.py`: parses the wiki guide table into `data/mmg.json`.
 - `scripts/server.py`: reads the sync Gist, sends price alerts to ntfy and saves a daily bank value into the Gist file `osrs-tracker-server.json`.
 - `.github/workflows/temple.yml`: runs every 3 h. Fetches the TempleOSRS and wiki data and commits it if it changed.
