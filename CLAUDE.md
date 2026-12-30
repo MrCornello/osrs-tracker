@@ -29,6 +29,10 @@ It is a PWA on GitHub Pages: https://mrcornello.github.io/osrs-tracker/ (served 
   - `ca.json` lists every combat achievement as `[id, name, tier, monster, type, task]`, from the OSRS Wiki bucket API (`scripts/ca.py`). WikiSync gives the ids that are done.
   - The next-tier card on Combat tasks (`caNextHtml()`) works out reward tiers from `ca.json`: a tier needs every point up to and including it (OSRS Wiki). `caSuggest()` ranks the remaining tasks; its weights are our own estimates.
   - `slots.json` maps item ids to equipment slots, from the OSRS Wiki bucket API (`scripts/cats.py`). The bank uses it for its sections; other sections are matched by item name in `catOf()`.
+  - `methods.json` maps skills to training methods `[name, level, xp, items used, items made]`, from the wiki's recipe bucket (`scripts/methods.py`). Used by the skill calculator; `ACTS` is only a fallback. Bones are listed at burying XP: the calculator's multiplier covers altars.
+  - `combine.json` (same script) lists `[name, levels, items used, items made, how]` for every tradeable item made from tradeable items, plus Grand Exchange item sets both ways. Bank → Hidden money (`hiddenRows()`) picks the best use of each bank item greedily, so nothing is counted twice; potion decanting is worked out in `decantRows()`.
+- Collection → Farming → Best herb (`herbRows()`) follows the wiki's Module:Herb Farming calculator. Patches come from WikiSync quests and diaries; growth data is in `HERB_T`.
+- `clean()` runs while the script is still loading, so it must not use constants defined further down.
 - `scripts/mmg.py`: parses the wiki guide table into `data/mmg.json`.
 - `scripts/server.py`: reads the sync Gist, sends price alerts to ntfy and saves a daily bank value into the Gist file `osrs-tracker-server.json`.
 - `.github/workflows/temple.yml`: runs every 3 h. Fetches the TempleOSRS and wiki data and commits it if it changed.

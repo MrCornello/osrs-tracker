@@ -169,6 +169,9 @@ function clean(o){
  if('caF' in o&&!['todo','done','all'].includes(o.caF))delete o.caF;
  if('caT' in o&&!['','Easy','Medium','Hard','Elite','Master','Grandmaster'].includes(o.caT))delete o.caT;
  if('mvSort' in o&&!['qty','cheap','exp','gain','loss','pcu','pcd','abs'].includes(o.mvSort))delete o.mvSort;
+ if('calcSort' in o&&!['cost','xp','lv'].includes(o.calcSort))delete o.calcSort;
+ if('herbC' in o&&!['Ultracompost','Supercompost','Compost','None'].includes(o.herbC))delete o.herbC;
+ if('herbOff' in o)o.herbOff=Array.isArray(o.herbOff)?o.herbOff.filter(x=>typeof x==='string'):[];
  if('theme' in o&&!['osrs','dark'].includes(o.theme))delete o.theme;
  // Numbers that go back into input fields
  for(const k of ['cash','flipCash','flipMinVol','minVol','npH','mult','calcTarget','calcXp'])if(k in o&&o[k]!=null)o[k]=N(o[k]);
@@ -306,7 +309,7 @@ function bindSearch(idp,onPick,star){
 const TABS=[['home','Home'],['bank','Bank'],['watch','Prices'],['account','Account'],['collection','Collection']];
 // Simple line icons (own design) for the bottom bar.
 const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',bank:'<rect x="3" y="7" width="18" height="13" rx="1"/><path d="M3 11h18M10 11v3h4v-3M7 7V5h10v2"/>',watch:'<path d="M3 20h18M5 16l5-6 4 3 6-8"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',collection:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'};
-const SUBS={bank:[['items','Items'],['movers','Last 24h'],['trades','Trades'],['goals','Goals']],watch:[['list','Favorites'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['now','What now?'],['xpgoals','Goals'],['records','Records'],['ca','Combat tasks'],['diary','Diaries'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
+const SUBS={bank:[['items','Items'],['movers','Last 24h'],['trades','Trades'],['hidden','Hidden money'],['goals','Goals']],watch:[['list','Favorites'],['flips','Flips'],['movers','Movers'],['alch','High alch'],['recipes','Recipes'],['mmg','Wiki guides']],account:[['stats','Stats'],['now','What now?'],['xpgoals','Goals'],['records','Records'],['ca','Combat tasks'],['diary','Diaries'],['quests','Quests & music'],['calc','Skill calc'],['friends','Friends'],['wrapped','Your year']],collection:[['clog','Log'],['pets','Pets'],['nextpet','Next pet'],['farming','Farming']]};
 // Old links (before the 5-tab layout) still work.
 function route(t,k){if(k==='dry')k='pets';if(t==='market')return k==='calc'?['account','calc']:['watch',k];if(t==='account'&&['clog','pets','nextpet','dry','farming'].includes(k))return['collection',k];return[t,k]}
 const subOf=t=>SUBS[t].some(x=>x[0]===S.sub[t])?S.sub[t]:SUBS[t][0][0];
@@ -541,6 +544,64 @@ function vBankMovers(){
  <p class="sub">Change in value of what you hold, last hour's average price against the one 24 hours ago.</p>
  <div id="mvList">${mvList()}</div>`;
 }
+/* ---------- Hidden money: bank items that are worth more after a swap, a decant or some crafting ---------- */
+// data/combine.json (scripts/methods.py): [[name, [[skill, level]], used, made, how]]. how is "set"/"unset" for Grand Exchange item sets.
+let combine=null;
+async function loadCombine(){if(combine?.loading||(combine&&Date.now()-combine.t<36e5))return;combine={...(combine||{}),loading:1};
+ try{const r=await fetch('data/combine.json',{cache:'no-store'}),d=r.ok?await r.json():null;combine={t:Date.now(),d:Array.isArray(d)?d:combine.d}}catch(e){combine={t:Date.now(),d:combine.d}}
+ if(tab==='bank'&&subOf('bank')==='hidden')render()}
+// Bob Barter at the Grand Exchange changes doses for free, plus 5 gp for every missing vial.
+function decantRows(ids){
+ const out=[];for(const id of ids){const m=(map[id]?.name||'').match(/^(.+?)( ?)\(([1-4])\)$/);if(!m||catOf(id)!=='Potions'||/ oil|dressing|guthix rest|serum 207|compost| mix$/i.test(m[1]))continue;
+  const i=+m[3];for(const k of [1,2,3,4]){const n=`${m[1]}${m[2]}(${k})`;if(k===i||!idOf(n))continue;const g=(k%2===0&&i%2===0)?2:1,u=k/g,o=i/g;out.push([n,[],[[map[id].name,u],...(o>u?[['Coins',5*(o-u)]]:[])],[[n,o]],'decant'])}}
+ return out;
+}
+function hiddenRows(){
+ const keep=new Set(S.keep||[]),stock=new Map(S.bank.filter(b=>b.qty>0&&!keep.has(b.id)).map(b=>[b.id,Math.floor(b.qty)])),now=Date.now()/1e3;
+ // Careful prices: the worse of the latest trade and the last hour's average.
+ const sell=(id,hi)=>{const a=latest[id]?.low,b=h1[id]?.avgLowPrice,p=a&&b?(hi?Math.max(a,b):Math.min(a,b)):a||b;return p?p-tax(p,id):0};
+ const buy=id=>Math.max(latest[id]?.high||0,h1[id]?.avgHighPrice||0);
+ const trades=id=>vol(id)>=((latest[id]?.low||0)>1e6?1:10)&&now-Math.max(latest[id]?.lowTime||0,latest[id]?.highTime||0)<864e2;
+ let locked=0;const rows=[];
+ for(const [n,sk,u,o,how] of decantRows(stock.keys()).concat(combine?.d||[])){
+  if(/Diary/.test(how)&&!/No Diary/.test(how))continue;
+  const U=u.map(([x,q])=>({n:x,id:x==='Coins'?0:idOf(x),q})),O=o.map(([x,q])=>({n:x,id:idOf(x),q}));
+  if(U.some(x=>x.id==null)||O.some(x=>!x.id||!trades(x.id))||!U.some(x=>stock.get(x.id)>=x.q))continue;
+  rows.push({n,U,O,how,sk,lock:sk.some(([k,l])=>{const h=skillLvl(k);return h!=null&&h<l}),out:O.reduce((a,x)=>a+sell(x.id)*x.q,0),cap:Math.min(...O.map(x=>Math.floor(vol(x.id)*24/x.q)))});
+ }
+ // Best number of times to do one row with what's left in the bank. At least half of the value must be things you own.
+ const best=r=>{let b=null;for(const y of new Set(r.U.filter(x=>x.id).map(x=>Math.min(r.cap,Math.floor((stock.get(x.id)||0)/x.q))))){
+   if(!(y>0))continue;let own=0,extra=0,bad=0;const need=[],use=[];
+   for(const x of r.U){const t=x.q*y;if(!x.id){extra+=t;continue}const h=Math.min(t,stock.get(x.id)||0);if(h){own+=h*sell(x.id,1);use.push({...x,t:h})}if(t>h){const p=buy(x.id);if(!p){bad=1;break}extra+=(t-h)*p;need.push({...x,t:t-h})}}
+   if(bad||own<extra)continue;const p=r.out*y-own-extra;if(!b||p>b.p)b={r,y,p,own,extra,use,need}}
+  return b&&b.p>=5000&&(b.p/b.y>=50||r0(r.how))?b:null};
+ const r0=h=>h==='set'||h==='unset'||h==='decant';
+ const open=rows.filter(r=>!r.lock);locked=rows.filter(r=>r.lock&&best(r)).length;
+ const out=[];let c=open.map(best).filter(Boolean).sort((a,b)=>b.p-a.p);
+ // Take the best one, remove what it uses from the bank, and look again, so nothing is counted twice.
+ while(c.length&&out.length<40){const t=c.shift();out.push(t);const hit=new Set(t.use.map(x=>x.id));for(const x of t.use)stock.set(x.id,stock.get(x.id)-x.t);
+  c=c.map(x=>x.r.U.some(y=>hit.has(y.id))?best(x.r):x).filter(Boolean).sort((a,b)=>b.p-a.p)}
+ return{rows:out,locked,total:out.reduce((a,x)=>a+x.p,0)};
+}
+function vHidden(){
+ loadCombine();loadWS();loadSlots();
+ const head='<h2>Hidden money in your bank</h2><p class="sub">Things you own that sell for more after a swap or a bit of work.</p>';
+ if(!S.bank.length)return head+'<p class="sub">Add your items under Bank → Items first.</p>';
+ if(!Object.keys(h1).length||!combine?.d)return head+`<p class="sub">${combine&&!combine.loading&&!combine.d?"The recipe list isn't here yet. It's fetched with the other data every 3 hours.":'Loading…'}</p>`;
+ const {rows,locked,total}=hiddenRows(),kept=S.bank.filter(b=>(S.keep||[]).includes(b.id)&&map[b.id]),li=l=>l.map(x=>`${x.t>1?fmt(x.t)+'× ':''}${esc(x.n)}`).join(', ');
+ const card=x=>{const h=x.r.how,m=x.r.O[0],q=m.q*x.y,easy={set:'Swap at a Grand Exchange clerk (right-click, Sets)',unset:'Swap at a Grand Exchange clerk (right-click, Sets)',decant:'Free at Bob Barter by the Grand Exchange'}[h];
+  const title=h==='unset'?`Split ${x.y>1?fmt(x.y)+'× ':''}${esc(x.r.n)}`:h==='set'?`Combine into ${x.y>1?fmt(x.y)+'× ':''}${esc(x.r.n)}`:h==='decant'?`Change to ${fmt(q)}× ${esc(x.r.n)}`:`Make ${fmt(q)}× ${esc(x.r.n)}`;
+  const big=[...x.use].sort((a,b)=>b.t*(latest[b.id]?.low||0)-a.t*(latest[a.id]?.low||0))[0];
+  return `<div class="card"><div class="item" data-open="${m.id}"><img onerror="this.style.visibility='hidden'" src="${icon(m.id)}" alt="" loading="lazy"><div><div class="name" style="white-space:normal">${title}</div></div><div class="r"><div class="big up">+${short(x.p)}</div></div></div>
+  <div class="sub" style="margin-top:6px"><b>Use:</b> ${li(x.use)}${x.need.length?`<br><b>Buy:</b> ${li(x.need)}`:''}${x.extra?`<br><b>Costs:</b> ${short(x.extra)}`:''}${h==='unset'?`<br><b>Sell:</b> ${esc(x.r.O.map(y=>y.n).join(', '))}`:''}<br>${easy||[x.r.sk.map(([k,l])=>`${l} ${esc(k)}`).join(', '),esc(h)].filter(Boolean).join(' · ')||'Made by hand'}</div>
+  <div class="row" style="margin-top:6px"><span class="sub" style="flex:1;margin:0">${short(x.own)} now, ${short(x.r.out*x.y)} after</span><button class="btn alt sm" data-keep="${big.id}" aria-label="Keep ${esc(big.n)}">Keep</button></div></div>`};
+ const isEasy=x=>['set','unset','decant'].includes(x.r.how),a=rows.filter(isEasy),b=rows.filter(x=>!isEasy(x));
+ return `${head}<div class="grid"><div class="stat"><span>Extra money</span><b class="${total?'up':''}">${total?'+':''}${short(total)}</b></div><div class="stat"><span>Ideas</span><b>${fmt(rows.length)}</b></div></div>
+ ${rows.length?'':'<p class="sub">Nothing right now. Prices move all the time, so look again later.</p>'}
+ ${a.length?`<h2>Quick swaps</h2>${a.map(card).join('')}`:''}${b.length?`<h2>Needs some work</h2>${b.map(card).join('')}`:''}
+ ${kept.length?`<div class="sub" style="margin-top:8px">Keeping (tap to use again):</div><div class="chips">${kept.map(k=>`<button class="chip" data-keep="${k.id}">${esc(map[k.id].name)} ×</button>`).join('')}</div>`:''}
+ <p class="sub">The extra money is what you'd get after tax, compared with selling your items as they are. Prices are instant-sell, and you never sell more than a normal day's trade. ${locked?`${fmt(locked)} more need higher levels. `:''}The app doesn't check quests, tools, small fees, burnt food or how long it takes. Sell one first to check the price. Tap Keep on things you want to hold on to. Recipes come from the OSRS Wiki.</p>`;
+}
 // Item goals with live:1 follow the item's current buy price.
 const goalTarget=g=>g.live&&latest[g.id]?.high||g.target;
 // Guides name the gear they assume in brackets, e.g. "(Twisted bow)". True if that gear isn't in the bank list.
@@ -593,24 +654,56 @@ const ACTS={
  firemaking:[['Yew logs',202.5,[['Yew logs',1]],[]],['Magic logs',303.8,[['Magic logs',1]],[]]],
  construction:[['Oak larder',480,[['Oak plank',8]],[]],['Mahogany table',840,[['Mahogany plank',6]],[]]]
 };
-function costOf(ins,outs){let c=0,miss=[];for(const [n,q] of ins){const p=latest[idOf(n)]?.high;if(p)c+=p*q;else miss.push(n)}for(const [n,q] of outs){const id=idOf(n),p=latest[id]?.low;if(p)c-=(p-tax(p,id))*q;else miss.push(n)}return{c,miss}}
+function costOf(ins,outs){let c=0,miss=[];for(const [n,q] of ins){const p=n==='Coins'?1:latest[idOf(n)]?.high;if(p)c+=p*q;else miss.push(n)}for(const [n,q] of outs){const id=idOf(n),p=latest[id]?.low;if(p)c-=(p-tax(p,id))*q;else miss.push(n)}return{c,miss}}
+// data/methods.json (OSRS Wiki, scripts/methods.py): {skill: [[name, level, xp, used, made]]}. ACTS is the fallback until it loads.
+let methods=null,mthQ='',mthN=30;
+async function loadMethods(){if(methods?.loading||(methods&&Date.now()-methods.t<36e5))return;methods={...(methods||{}),loading:1};
+ try{const r=await fetch('data/methods.json',{cache:'no-store'}),d=r.ok?await r.json():null;methods={t:Date.now(),d:d&&typeof d==='object'?d:methods.d}}catch(e){methods={t:Date.now(),d:methods.d}}
+ if(tab==='account'&&subOf('account')==='calc')render()}
+const MTHSORT=[['cost','Cheapest per XP'],['xp','Most XP each'],['lv','Highest level']];
+function calcCtx(){const sk=S.calcSkill||'prayer',cx=S.calcXp!=null&&S.calcSkill===S.calcXpSkill?S.calcXp:(curXp(sk)??0),cl=lvlFor(cx),tl=Math.max(cl+1,Math.min(126,S.calcTarget||Math.min(99,cl+1)));return{sk,cx,cl,tl,left:Math.max(0,XP[tl]-cx),m:+S.mult||1}}
+function mthRows(){
+ const {sk,cl,left,m}=calcCtx(),q=mthQ.trim().toLowerCase(),all=methods?.d?.[sk==='runecrafting'?'runecraft':sk],live=Object.keys(h1).length>0;
+ const own=S.customActs.filter(a=>a[4]===sk).map(a=>({n:a[0],xp:a[1],u:a[2],o:a[3],own:1}));
+ const std=all?all.map(a=>({n:a[0],lv:a[1],xp:a[2],u:a[3],o:a[4]})):(ACTS[sk]||[]).map(a=>({n:a[0],xp:a[1],u:a[2],o:a[3]}));
+ // Items that hardly trade have prices you can't rely on.
+ const thin=a=>live&&a.u.concat(a.o).some(([n])=>n!=='Coins'&&vol(idOf(n))<20);
+ // Tiny XP per action makes a method look cheap but take forever, so those start hidden too.
+ const xs=std.filter(a=>a.u.length&&!(a.lv>cl)&&!thin(a)).map(a=>a.xp).sort((a,b)=>a-b),slow=.3*(xs[Math.floor(xs.length*.75)]||0);
+ let hid=0,high=0;
+ const rows=own.concat(std).filter(a=>{if(q&&!(a.n+' '+a.u.map(i=>i[0]).join(' ')).toLowerCase().includes(q))return false;if(a.own)return true;if(!S.calcHigh&&a.lv>cl){high++;return false}if(!S.calcThin&&(thin(a)||(a.u.length&&a.xp<slow))){hid++;return false}return true})
+  .map(a=>{const xp=a.xp*m,k=Math.ceil(left/xp),{c,miss}=costOf(a.u,a.o);return{...a,x:xp,k,c,miss,free:!a.u.length&&!a.o.length,per:c/xp}});
+ const s=S.calcSort||'cost',free=rows.length&&rows.every(a=>a.free);
+ rows.sort((a,b)=>!!b.own-!!a.own||(s==='lv'?(b.lv||0)-(a.lv||0):s==='xp'||free?b.x-a.x:(a.miss.length>0)-(b.miss.length>0)||a.per-b.per)||b.x-a.x);
+ return{rows,hid,high};
+}
+function mthList(){
+ const {rows,hid,high}=mthRows(),it=l=>l.map(([n,q])=>(q>1?fmt(q)+'× ':'')+esc(n)).join(' + ');
+ if(!rows.length)return `<p class="sub">${mthQ?'Nothing matches.':methods?.loading?'Loading methods…':'No methods to show for this skill. Add your own below.'}${high||hid?` ${fmt(high+hid)} hidden by the boxes above.`:''}</p>`;
+ return `<p class="sub">${fmt(rows.length)} method${rows.length===1?'':'s'}${high?` · ${fmt(high)} above your level`:''}${hid?` · ${fmt(hid)} rarely traded or very slow`:''}</p>
+ ${rows.slice(0,mthN).map(a=>`<div class="card"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(a.n)}</b><div class="sub">${a.own?'Your own · ':a.lv?`Level ${fmt(a.lv)} · `:''}${+a.x.toFixed(1)} XP${a.u.length?'<br>'+it(a.u):''}</div></div>
+ <div class="r"><div class="big">${fmt(a.k)}×</div>${a.free?'':a.miss.length?'<div class="sub err">No price</div>':`<div class="${cls(-a.c)}">${a.c>0?'costs ':'earns '}${short(Math.abs(a.c*a.k))}</div><div class="sub">${Math.abs(a.per)>=100?fmt(Math.abs(a.per)):Math.abs(a.per).toFixed(1)} gp per XP</div>`}</div></div></div>`).join('')}
+ ${rows.length>mthN?`<button class="btn alt" data-mthmore="1" style="width:100%">Show ${fmt(Math.min(30,rows.length-mthN))} more (${fmt(rows.length-mthN)} left)</button>`:''}`;
+}
 function vCalc(){
- const sk=S.calcSkill||'prayer',cx=S.calcXp!=null&&S.calcSkill===S.calcXpSkill?S.calcXp:(curXp(sk)??0),cl=lvlFor(cx),tl=Math.max(cl+1,Math.min(126,S.calcTarget||Math.min(99,cl+1))),left=Math.max(0,XP[tl]-cx),m=+S.mult||1;
- const acts=[...(ACTS[sk]||[]),...S.customActs.filter(a=>a[4]===sk)];
+ loadMethods();const {sk,cx,cl,tl,left,m}=calcCtx();
  return `<h2>Skill calculator</h2>
  <div class="grid"><label class="sub">Skill<select id="cSk">${skillList().map(k=>`<option value="${k}" ${k===sk?'selected':''}>${esc(cap(k))}</option>`).join('')}</select></label>
  <label class="sub">Current XP<input id="cXp" type="text" inputmode="decimal" value="${Math.round(cx)}"></label>
  <label class="sub">Target level<input id="cTl" type="number" inputmode="numeric" value="${tl}"></label>
  <label class="sub">XP multiplier<input id="cM" type="text" inputmode="decimal" value="${m}"></label></div>
  <div class="grid" style="margin-top:8px"><div class="stat"><span>Level now</span><b>${cl}</b></div><div class="stat"><span>XP left to ${tl}</span><b class="gold">${fmt(left)}</b></div></div>
- <p class="sub">Set the multiplier for XP bonuses, like 3.5 for bones on a gilded altar. Cost is what the parts cost at the instant-buy price, minus what the product sells for at the instant-sell price after tax. A negative cost means you make money.</p>
- ${acts.length?`<table><thead><tr><th>Action</th><th class="n">XP</th><th class="n">Needed</th><th class="n">Cost each</th><th class="n">Total</th></tr></thead><tbody>${acts.map(a=>{const xp=a[1]*m,n=Math.ceil(left/xp),{c,miss}=costOf(a[2],a[3]);return `<tr><td>${esc(a[0])}${miss.length?' <span class="err">?</span>':''}</td><td class="n">${+xp.toFixed(1)}</td><td class="n">${fmt(n)}</td><td class="n ${cls(-c)}">${fmt(c)}</td><td class="n ${cls(-c)}">${short(c*n)}</td></tr>`}).join('')}</tbody></table>`:'<p class="sub">No preset actions for this skill. Add your own below.</p>'}
+ <p class="sub">Set the multiplier for XP bonuses, like 3.5 for bones on a gilded altar. Cost is what the parts cost at the instant-buy price, minus what the product sells for at the instant-sell price after tax. "Earns" means the product sells for more than the parts cost.</p>
+ <div class="card"><input id="mthQ" type="search" placeholder="Search methods or items…" value="${esc(mthQ)}" autocomplete="off">
+ <label class="sub" style="display:block;margin-top:8px">Sort by<select id="mthS">${MTHSORT.map(([k,l])=>`<option value="${k}" ${(S.calcSort||'cost')===k?'selected':''}>${l}</option>`).join('')}</select></label>
+ ${[['mthH',S.calcHigh,'Show methods above my level'],['mthT',S.calcThin,'Show rarely traded and very slow methods']].map(([i,c,l])=>`<label class="sub" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="${i}" ${c?'checked':''} style="width:auto;min-height:0;flex:none"> ${l}</label>`).join('')}</div>
+ <div id="mthList">${mthList()}</div>
  <details class="card"><summary><b>Add your own action</b></summary>
  <input id="caN" placeholder="Name, e.g. Mahogany homes" style="margin:8px 0"><input id="caX" type="text" inputmode="decimal" placeholder="XP per action">
  <textarea id="caI" rows="2" placeholder="Items used, one per line (e.g. 2 x Oak plank)" style="margin-top:8px"></textarea>
  <textarea id="caO" rows="2" placeholder="Items made (optional)" style="margin-top:8px"></textarea>
  <button class="btn" id="caAdd" style="margin-top:8px">Add to ${esc(cap(sk))}</button></details>
- <p class="sub">Preset XP values are standard base rates. Check the OSRS Wiki if something looks off.</p>`;
+ <p class="sub">Methods and XP come from the OSRS Wiki and are updated every 3 hours. Quests, tools and failed attempts aren't counted, and buy limits can slow you down.</p>`;
 }
 const parseLines=t=>t.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(\d+)\s*x?\s+(.+)$/i);return m?[m[2].trim(),+m[1]]:[x,1]});
 
@@ -652,9 +745,43 @@ const FARM=[['Herbs',80],['Bird houses',50],['Giant seaweed',40],['Potato cactus
 const left=ms=>{if(ms<=0)return'Ready';const m=Math.ceil(ms/6e4);return m>=1440?Math.floor(m/1440)+'d '+Math.floor(m%1440/60)+'h':m>=60?Math.floor(m/60)+'h '+(m%60)+'m':m+'m'};
 function timersCard(){const t=(S.timers||[]).slice().sort((a,b)=>a.end-b.end);if(!t.length)return'';
  return `<div class="card">${t.map((x,i)=>{const ms=x.end-Date.now(),pc=Math.min(100,Math.max(0,100-ms/(x.mins*6e4)*100));return `<div style="${i?'border-top:1px solid var(--line);':''}padding:6px 0"><div class="row"><b style="flex:1">${esc(x.name)}</b><b class="${ms<=0?'up':''}">${left(ms)}</b></div><div class="bar"><i style="width:${pc}%"></i></div></div>`}).join('')}</div>`}
+/* ---------- Best herb to plant ---------- */
+// Name, seed, Farming level, XP for the patch, XP per herb, chance to save a life at level 1 (of 256; 80 at level 99).
+// Yield and disease follow the OSRS Wiki's herb calculator (Module:Herb Farming calculator).
+const HERB_T=[['Guam leaf','Guam seed',9,11,12.5,25],['Marrentill','Marrentill seed',14,13.5,15,28],['Tarromin','Tarromin seed',19,16,18,31],['Harralander','Harralander seed',26,21.5,24,36],['Ranarr weed','Ranarr seed',32,27,30.5,39],['Toadflax','Toadflax seed',38,34,38.5,43],['Irit leaf','Irit seed',44,43,48.5,46],['Avantoe','Avantoe seed',50,54.5,61.5,50],['Kwuarm','Kwuarm seed',56,69,78,54],['Snapdragon','Snapdragon seed',62,87.5,98.5,57],['Huasca','Huasca seed',65,86.5,110,58],['Cadantine','Cadantine seed',67,106.5,120,60],['Lantadyme','Lantadyme seed',73,134.5,151.5,64],['Dwarf weed','Dwarf weed seed',79,170.5,192,67],['Torstol','Torstol seed',85,199.5,224.5,71]];
+const COMPOST={Ultracompost:[10,3],Supercompost:[5,2],Compost:[2,1],None:[1,0]};
+// Patches the player can use: b = extra yield from diaries (of 256), safe = never diseased.
+function herbPatches(){
+ const q=n=>+ws?.d?.quests?.[n]===2,d=(r,t)=>!!ws?.d?.achievement_diaries?.[r]?.[t]?.complete,kk=d('Kourend & Kebos','Hard')?10:0,fl=skillLvl('Farming')||1;
+ return[['Ardougne',1],['Catherby',1,d('Kandarin','Elite')?25:d('Kandarin','Hard')?17:d('Kandarin','Medium')?10:0],['Falador',1],['Port Phasmatys',q('Priest in Peril')],['Hosidius',1,kk,d('Kourend & Kebos','Easy')],['Farming Guild',fl>=65,kk],['Troll Stronghold',q("My Arm's Big Adventure"),0,1],['Weiss',q('Making Friends with My Arm'),0,1],['Civitas illa Fortis',q('Children of the Sun')],['Harmony Island',d('Morytania','Elite'),0,1]].filter(x=>x[1]).map(([n,,b,safe])=>({n,b:b||0,safe:!!safe}));
+}
+function herbYield(lv,low,comp,item,b){
+ const f=x=>Math.floor(x*(1+item))+b,save=Math.min(1,Math.max(0,(Math.trunc(f(low)*(99-lv)/98)+Math.trunc(f(80)*(lv-1)/98)+1)/256));
+ return(3+COMPOST[comp][1])/(1-save);
+}
+function herbRows(){
+ const lv=Math.min(99,skillLvl('Farming')||1),comp=COMPOST[S.herbC]?S.herbC:'Ultracompost',item=(S.herbSec===0?0:.1)+(S.herbCape&&lv>=99?.05:0),off=new Set(S.herbOff||[]),pt=herbPatches().filter(p=>!off.has(p.n));
+ const live=1-(Math.floor(27/COMPOST[comp][0])+1)/128,surv=live**3,cp=comp==='None'?0:latest[idOf(comp)]?.high||0;
+ const rows=HERB_T.map(([n,seed,need,px,hx,low])=>{
+  const g=idOf('Grimy '+n.toLowerCase()),sid=idOf(seed),sc=latest[sid]?.high,hp=latest[g]?.low;let herbs=0,xp=0;
+  for(const p of pt){const s=p.safe?1:surv,y=herbYield(lv,low,comp,item,p.b)*s;herbs+=y;xp+=y*hx+px*s}
+  return{n,seed,sid,g,need,sc,hp,herbs,xp,p:sc&&hp?herbs*(hp-tax(hp,g))-pt.length*(sc+cp):null,own:S.bank.find(b=>b.id===sid)?.qty||0}});
+ return{lv,comp,pt,surv,cp,rows:rows.filter(x=>x.need<=lv&&x.p!=null).sort((a,b)=>b.p-a.p),next:rows.find(x=>x.need>lv)};
+}
+function herbView(){
+ loadWS();if(!Object.keys(latest).length)return'<p class="sub">Loading prices…</p>';
+ const {lv,comp,pt,surv,cp,rows,next}=herbRows(),all=herbPatches(),off=new Set(S.herbOff||[]),top=rows[0];
+ return `${top&&pt.length?`<div class="card item" data-open="${top.g}"><img onerror="this.style.visibility='hidden'" src="${icon(top.g)}" alt=""><div><div class="name">${top.p>0?'Plant '+esc(top.n.toLowerCase()):'Nothing makes money right now'}</div><div class="sub">${fmt(top.herbs)} herbs from ${pt.length} patch${pt.length===1?'':'es'} on average</div></div><div class="r"><div class="big ${cls(top.p)}">${short(top.p)}</div><div class="sub">per run</div></div></div>`:'<p class="sub">Turn on at least one patch below.</p>'}
+ ${rows.length&&pt.length?`<table><thead><tr><th>Herb</th><th class="n">XP</th><th class="n">Per run</th></tr></thead><tbody>${rows.map(x=>`<tr data-open="${x.g}" style="cursor:pointer"><td style="white-space:normal">${esc(x.n)}<div class="sub" style="margin:0">Seed ${short(x.sc)} · herb ${short(x.hp)}${x.own?` · <b>${fmt(x.own)} seed${x.own===1?'':'s'} in bank</b>`:''}</div></td><td class="n">${short(x.xp)}</td><td class="n ${cls(x.p)}"><b>${short(x.p)}</b></td></tr>`).join('')}</tbody></table>`:''}
+ <div class="card"><div class="sub">Patches you use</div><div class="chips">${all.map(p=>`<button class="chip ${off.has(p.n)?'':'on'}" data-hpatch="${esc(p.n)}">${esc(p.n)}${p.safe?' ♥':''}</button>`).join('')}</div>
+ <div class="grid" style="margin-top:8px"><label class="sub">Compost<select id="hbC">${Object.keys(COMPOST).map(k=>`<option ${k===comp?'selected':''}>${k}</option>`).join('')}</select></label></div>
+ ${[['hbS',S.herbSec!==0,'I use magic secateurs'],...(lv>=99?[['hbK',S.herbCape,'I wear the Farming cape']]:[])].map(([i,c,l])=>`<label class="sub" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="${i}" ${c?'checked':''} style="width:auto;min-height:0;flex:none"> ${l}</label>`).join('')}</div>
+ <p class="sub">Uses your Farming level (${lv}), live prices and the OSRS Wiki's yield formula. Profit is grimy herbs sold instantly after tax, minus seeds${cp?` and compost (${fmt(cp)} gp each)`:''}. ♥ patches never get diseased. In the others, ${Math.round((1-surv)*100)}% of herbs die with this compost.${next?` Next: ${esc(next.n.toLowerCase())} at level ${next.need}.`:''}</p>`;
+}
 function vFarming(){
  const t=(S.timers||[]).slice().sort((a,b)=>a.end-b.end);
- return `<h2>Farming timers</h2><p class="sub">Tap what you just planted. ${S.ntfy?'You get a phone notification through ntfy when it is ready. If you delete or restart a timer, the notification already scheduled still arrives.':'Turn on phone notifications in Settings (the sync button at the top) to get one when it is ready.'}</p>
+ return `${fold('herb','Best herb to plant',herbView())}
+ <h2>Farming timers</h2><p class="sub">Tap what you just planted. ${S.ntfy?'You get a phone notification through ntfy when it is ready. If you delete or restart a timer, the notification already scheduled still arrives.':'Turn on phone notifications in Settings (the sync button at the top) to get one when it is ready.'}</p>
  <div class="chips">${FARM.map(([n,m],i)=>`<button class="chip" data-farm="${i}">${esc(n)} · ${left(m*6e4)}</button>`).join('')}</div>
  <div class="card row"><input id="ftN" placeholder="Custom name" style="flex:2"><input id="ftM" type="number" inputmode="numeric" placeholder="Minutes" style="flex:1"><button class="btn" id="ftAdd">Start</button></div>
  ${t.map(x=>{const ms=x.end-Date.now(),pc=Math.min(100,Math.max(0,100-ms/(x.mins*6e4)*100));return `<div class="card"><div class="row"><b style="flex:1">${esc(x.name)}</b><b class="${ms<=0?'up':''}">${left(ms)}</b><button class="btn alt sm" data-frestart="${esc(x.id)}">Restart</button><button class="x" data-fdel="${esc(x.id)}" aria-label="Delete">×</button></div><div class="bar"><i style="width:${pc}%"></i></div><div class="sub" style="margin-top:4px">${ms>0?'Ready at '+new Date(x.end).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}):'Ready since '+new Date(x.end).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`}).join('')||'<p class="sub">No timers running.</p>'}`;
@@ -755,6 +882,14 @@ async function loadClog(quiet){
  }catch(e){if(!quiet||!clog)clogErr=String(e.message||e)}
  clogBusy=false;render();
 }
+const clOpen=new Set();
+// Items in one category, missing ones first. Only filled in while the category is open, as the log has about 2,000 rows.
+function clogItems(c){
+ const v=clog?.d?.items?.[c];if(!Array.isArray(v))return'';const has=it=>(+it.count||0)>0,miss=v.filter(it=>!has(it)),got=v.filter(has);
+ const nm=it=>String(it.name||map[it.id]?.name||it.id),src=it=>icon(it.id)||IMG+encodeURIComponent(nm(it).replace(/ /g,'_'))+'.png';
+ const row=it=>`<div class="row" style="flex-wrap:nowrap;border-top:1px solid var(--line);padding:6px 0"><img onerror="this.style.visibility='hidden'" src="${esc(src(it))}" alt="" loading="lazy" style="width:28px;height:28px;object-fit:contain"><a style="flex:1;min-width:0;color:inherit" href="https://oldschool.runescape.wiki/w/Special:Search?go=Go&search=${encodeURIComponent(nm(it))}" target="_blank" rel="noopener">${esc(nm(it))}</a>${has(it)?`<span class="up">✓${+it.count>1?' '+fmt(+it.count)+'×':''}</span>`:'<span class="sub">Missing</span>'}</div>`;
+ return `${miss.length?`<div class="sub"><b>${fmt(miss.length)} missing</b> · tap a name to open the wiki</div>${miss.map(row).join('')}`:'<div class="up"><b>Complete!</b></div>'}${got.length?`<div class="sub" style="margin-top:8px"><b>${fmt(got.length)} found</b></div>${got.map(row).join('')}`:''}`;
+}
 function vClog(){
  const d=clog?.d,cats=d?.items&&!Array.isArray(d.items)?Object.entries(d.items).filter(([,v])=>Array.isArray(v)):[];
  const has=it=>(+it.count||0)>0;
@@ -768,8 +903,8 @@ function vClog(){
  ${d?`<div class="grid" style="margin-top:10px"><div class="stat"><span>Items</span><b class="gold">${fmt(d.total_collections_finished)} / ${fmt(d.total_collections_available)}</b></div><div class="stat"><span>Categories done</span><b>${fmt(d.total_categories_finished)} / ${fmt(d.total_categories_available)}</b></div><div class="stat"><span>Hiscores rank</span><b>${d.collections_hiscores_rank?fmt(d.collections_hiscores_rank):'–'}</b></div><div class="stat"><span>Last synced</span><b style="font-size:14px">${d.last_checked?dt(d.last_checked):'–'}</b></div></div>
  ${d.total_collections_available?`<div class="bar" style="margin-top:8px"><i style="width:${d.total_collections_finished/d.total_collections_available*100}%"></i></div>`:''}
  ${rec.length?`<h2>Latest drops</h2>${rec.map(it=>`<div class="row card" style="padding:8px 12px"><img onerror="this.style.visibility='hidden'" src="${icon(it.id)}" alt="" style="width:28px"><span style="flex:1">${esc(it.name||map[it.id]?.name||it.id)}</span><span class="sub">${dt(it.date)}</span></div>`).join('')}`:''}
- <h2>Categories</h2><input id="clQ" placeholder="Filter categories…" value="${esc(S.clogQ||'')}">
- ${list.map(x=>`<div class="card" style="padding:8px 12px"><div class="row"><span style="flex:1">${esc(cap(x.c))}</span><span class="sub ${x.n===x.t?'up':''}">${x.n}/${x.t}</span></div><div class="bar"><i style="width:${x.t?x.n/x.t*100:0}%"></i></div></div>`).join('')}`:''}
+ <h2>Categories</h2><p class="sub">Tap a category to see what you're missing.</p><input id="clQ" placeholder="Filter categories…" value="${esc(S.clogQ||'')}">
+ ${list.map(x=>{const op=clOpen.has(x.c);return `<details class="card" data-clcat="${esc(x.c)}" ${op?'open':''} style="padding:8px 12px"><summary style="cursor:pointer;list-style:none"><div class="row"><span style="flex:1">${esc(cap(x.c))}</span><span class="sub ${x.n===x.t?'up':''}">${x.n}/${x.t}</span></div><div class="bar"><i style="width:${x.t?x.n/x.t*100:0}%"></i></div></summary><div data-clbody style="margin-top:8px">${op?clogItems(x.c):''}</div></details>`}).join('')}`:''}
  <details class="card" ${clog?'':'open'}><summary><b>How to sync your log</b></summary><ol class="sub">
  <li>In RuneLite, open the <b>TempleOSRS</b> plugin settings and turn on <b>Collection Log Update Button</b> (and <b>Automatically sync Collection Log</b> if you like).</li>
  <li>In-game, open your collection log and click the TempleOSRS button to sync.</li>
@@ -859,7 +994,7 @@ let ws=null,diaries=null,caList=null,caQ='',caN=40,caSugN=8;
 async function loadWS(){if(ws?.loading||(ws&&Date.now()-ws.t<6e5))return;ws={...(ws||{}),loading:1};
  try{const [a,b,c]=await Promise.all(['data/wikisync.json','data/ca.json','data/diaries.json'].map(u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)));
   ws={t:Date.now(),d:a&&typeof a==='object'?a:null};diaries=c&&typeof c==='object'?c:null;caList=Array.isArray(b)?b.filter(x=>Array.isArray(x)&&x.length>=6):null}
- catch(e){ws={t:Date.now(),d:null}}if(tab==='account'||tab==='home')render()}
+ catch(e){ws={t:Date.now(),d:null}}if(tab==='account'||tab==='home'||(tab==='collection'&&subOf('collection')==='farming'))render()}
 const CA_TIERS=['Easy','Medium','Hard','Elite','Master','Grandmaster'],CA_PTS={Easy:1,Medium:2,Hard:3,Elite:4,Master:5,Grandmaster:6};
 const wsWhen=()=>ws?.d?.timestamp?`<p class="sub">From WikiSync, fetched ${esc(new Date(ws.d.timestamp).toLocaleString([], {dateStyle:'short',timeStyle:'short'}))}. WikiSync only learns about new progress when you play with the RuneLite <b>WikiSync</b> plugin on, and GitHub fetches it every 3 hours.</p>`:'';
 function caRows(){
@@ -970,6 +1105,21 @@ function vDiary(){
   ${l.length?`<details data-fold="dia-${esc(r)}" ${S.fold?.['dia-'+r]===0?'open':''} style="margin-top:8px"><summary style="cursor:pointer;padding:6px 0"><b>${f==='can'?`${l.length} you have the levels for`:`${l.length} missing`}</b>${f==='all'?` <span class="sub">· levels ready for ${n}</span>`:''}</summary>${l.map(diaryTask).join('')}</details>`:''}</div>`}).join('')}
  ${wsWhen()}
  <p class="sub">${diaries?'Tasks and requirements come from the OSRS Wiki. "You have the levels" only looks at skill levels without boosts, not quests or items, so read the requirements too.':"The task list from the OSRS Wiki isn't here yet. It's fetched with the other data every 3 hours."}</p>`;
+}
+
+/* ---------- Quests and music (WikiSync) ---------- */
+function vQuests(){
+ loadWS();const q=ws?.d?.quests,m=ws?.d?.music_tracks;
+ if(!q||typeof q!=='object')return `<h2>Quests and music</h2><p class="sub">${ws?.loading||!ws?'Loading…':'No WikiSync data yet. Install the <b>WikiSync</b> plugin in RuneLite and log in once; the app picks it up within 3 hours.'}</p>`;
+ // WikiSync can hold placeholder names such as "."
+ const qs=Object.entries(q).filter(([k])=>/[a-z]/i.test(k)),left=qs.filter(([,v])=>+v!==2).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+ const ms=m&&typeof m==='object'?Object.entries(m).filter(([k])=>/[a-z]/i.test(k)):[],mt=ms.filter(([,v])=>v!==true).map(([k])=>k).sort((a,b)=>a.replace(/^(The|A) /,'').localeCompare(b.replace(/^(The|A) /,'')));
+ const row=(k,x)=>`<div class="row" style="flex-wrap:nowrap;border-top:1px solid var(--line);padding:8px 0"><a style="flex:1;color:inherit" href="https://oldschool.runescape.wiki/w/Special:Search?go=Go&search=${encodeURIComponent(k)}" target="_blank" rel="noopener">${esc(k)}</a>${x||''}</div>`;
+ return `<h2>Quests and music</h2>
+ <div class="grid"><div class="stat"><span>Quests done</span><b class="gold">${fmt(qs.length-left.length)} / ${fmt(qs.length)}</b></div>${ms.length?`<div class="stat"><span>Music unlocked</span><b class="gold">${fmt(ms.length-mt.length)} / ${fmt(ms.length)}</b></div>`:''}</div>
+ <h2>Quests left</h2>${left.length?`<div class="card">${left.map(([k,v])=>row(k,`<span class="${+v===1?'gold':'sub'}">${+v===1?'Started':'Not started'}</span>`)).join('')}</div>`:'<p class="sub up">All quests done!</p>'}
+ ${ms.length?`<h2>Music left</h2>${mt.length?`<div class="card">${mt.map(k=>row(k)).join('')}</div>`:'<p class="sub up">Every track unlocked!</p>'}`:''}
+ ${wsWhen()}<p class="sub">Tap a name to open it on the OSRS Wiki. The names and counts come from WikiSync, which also counts miniquests, so they can differ from the in-game quest list.</p>`;
 }
 
 /* ---------- Friends (Wise Old Man) ---------- */
@@ -1295,7 +1445,7 @@ function render(){
  document.body.classList.toggle('osrs',S.theme!=='dark');
  nav();if(detail){renderDetail();}
  const a=document.activeElement?.id;
- $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,movers:vBankMovers,trades:vPort,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,now:vNow,xpgoals:vXpGoals,records:vRecords,ca:vCA,diary:vDiary,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
+ $('#view').innerHTML={home:vHome,bank:()=>subNav('bank')+{items:vBank,movers:vBankMovers,trades:vPort,hidden:vHidden,goals:vGoals}[subOf('bank')](),account:()=>subNav('account')+{stats:vAccount,now:vNow,xpgoals:vXpGoals,records:vRecords,ca:vCA,diary:vDiary,quests:vQuests,calc:vCalc,friends:vFriends,wrapped:vWrapped}[subOf('account')](),watch:()=>subNav('watch')+{list:vWatch,flips:vFlips,movers:vMovers,recipes:vRecipes,alch:vAlch,mmg:vMmg}[subOf('watch')](),collection:()=>subNav('collection')+{clog:vClog,pets:vPets,nextpet:vNextPet,farming:vFarming}[subOf('collection')](),more:vMore}[tab]();
  bindSearch('ws',id=>{$('#ws').value='';openDetail(id)},(id,f)=>{const l=$('#wList');if(l)l.innerHTML=watchRows();toast(f?map[id].name+' added to favorites':'Removed from favorites')});
  bindSearch('bkS',id=>{$('#bkS').dataset.id=id;$('#bkQ').focus()});
  bindSearch('qtS',id=>{S.qtId=id;render()});
@@ -1440,6 +1590,8 @@ document.addEventListener('click',async e=>{
  if(d('cat')!=null){S.caT=d('cat');caN=40;save();render();return}
  if(d('fmore')){fN+=50;$('#fList').innerHTML=flipList();return}
  if(id==='fClear'){S.ff={};fQ='';fN=50;save();render();return}
+ if(d('mthmore')){mthN+=30;$('#mthList').innerHTML=mthList();return}
+ if(d('hpatch')){const n=d('hpatch'),o=S.herbOff||[];S.herbOff=o.includes(n)?o.filter(x=>x!==n):[...o,n];save();render();return}
  if(d('mvmore')){mvN+=50;$('#mvList').innerHTML=mvList();return}
  if(d('theme')){S.theme=d('theme');save();render();return}
  if(d('recp')){S.recP=d('recp');save();render();return}
@@ -1481,11 +1633,15 @@ document.addEventListener('click',async e=>{
 for(const ev of ['pointerdown','pointermove'])document.addEventListener(ev,e=>{const el=e.target.closest?.('.ichart');if(el)chartAt(el,e.clientX)},{passive:true});
 for(const ev of ['pointerleave','pointercancel','pointerout'])document.addEventListener(ev,e=>{const el=e.target.closest?.('.ichart');if(el&&!el.contains(e.relatedTarget))chartOff(el)},true);
 document.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){const el=e.target.closest?.('.ichart');if(el)setTimeout(()=>chartOff(el),2500)}});
-document.addEventListener('toggle',e=>{const k=e.target?.dataset?.fold;if(!k)return;S.fold=S.fold||{};const shut=e.target.open?0:1;if(S.fold[k]===shut)return;S.fold[k]=shut;save()},true);
-document.addEventListener('input',e=>{if(e.target.id==='fQ'){fQ=e.target.value;fN=50;const l=$('#fList');if(l)l.innerHTML=flipList()}if(e.target.id==='caQ'){caQ=e.target.value;caN=40;const l=$('#caList');if(l)l.innerHTML=caListHtml()}if(e.target.id==='mvQ'){mvQ=e.target.value;mvN=50;const l=$('#mvList');if(l)l.innerHTML=mvList()}});
+document.addEventListener('toggle',e=>{const cc=e.target?.dataset?.clcat;if(cc!=null){const b=e.target.querySelector('[data-clbody]');if(e.target.open){clOpen.add(cc);if(!b.innerHTML)b.innerHTML=clogItems(cc)}else clOpen.delete(cc);return}const k=e.target?.dataset?.fold;if(!k)return;S.fold=S.fold||{};const shut=e.target.open?0:1;if(S.fold[k]===shut)return;S.fold[k]=shut;save()},true);
+document.addEventListener('input',e=>{if(e.target.id==='mthQ'){mthQ=e.target.value;mthN=30;const l=$('#mthList');if(l)l.innerHTML=mthList()}if(e.target.id==='fQ'){fQ=e.target.value;fN=50;const l=$('#fList');if(l)l.innerHTML=flipList()}if(e.target.id==='caQ'){caQ=e.target.value;caN=40;const l=$('#caList');if(l)l.innerHTML=caListHtml()}if(e.target.id==='mvQ'){mvQ=e.target.value;mvN=50;const l=$('#mvList');if(l)l.innerHTML=mvList()}});
 document.addEventListener('change',e=>{
  const id=e.target.id;
- if(id==='cSk'){S.calcSkill=e.target.value;S.calcXp=null;S.calcTarget=null;save();render()}
+ if(id==='mthS'){S.calcSort=e.target.value;save();$('#mthList').innerHTML=mthList();return}
+ if(id==='mthH'||id==='mthT'){S[id==='mthH'?'calcHigh':'calcThin']=e.target.checked;save();$('#mthList').innerHTML=mthList();return}
+ if(id==='hbC'){S.herbC=e.target.value;save();render();return}
+ if(id==='hbS'||id==='hbK'){S[id==='hbS'?'herbSec':'herbCape']=e.target.checked?1:0;save();render();return}
+ if(id==='cSk'){mthQ='';mthN=30;S.calcSkill=e.target.value;S.calcXp=null;S.calcTarget=null;save();render()}
  if(id==='cXp'){S.calcXp=num(e.target.value)||0;S.calcXpSkill=S.calcSkill||'prayer';save();render()}
  if(id==='cTl'){S.calcTarget=+e.target.value;save();render()}
  if(id==='cM'){S.mult=parseFloat(e.target.value)||1;save();render()}
